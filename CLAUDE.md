@@ -31,6 +31,8 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - **v3 (4 Des):** tema warna dari logo (`--brand` teal #0b7a7d, `--brand-2` navy #0e5a88, `--leaf` #4cb848); tiap langkah tanpa teks penjelasan, cukup tombol **?** bulat → popup (komponen `Info`/`Modal`, portal ke body); langkah 1–2 ringkas (input 38 px, h2 17 px, chip cepat geser horizontal); moda "Transum" (KRL/MRT/LRT/TransJakarta, nilai tetap `transit`).
 - "Ajukan minat (simulasi)" membuka popup ringkasan + email opsional → nomor HK-xxxx → form "Bantu kami menguji ide ini" (opsional, "Nanti saja"). Form masukan tidak lagi ada di langkah 4.
 - Legenda peta: MRT/KRL/LRT/Gedung contoh/Halte bisa dinyalakan-dimatikan (state `lay`).
+- **v4 hibrida (5 Des):** lembar bawah yang ditarik dihapus. HP memakai mode `stage m-<mode>`: langkah 1 & 4 = peta strip di atas + halaman (`strip`); langkah 2 = form layar penuh, dipecah 3 bagian (Keluarga/Keuangan/Perjalanan, state `sub`); langkah 3 = peta penuh + kartu area geser + tombol Daftar (`map`/`form`); "Pilih di peta" = peta pemilih layar penuh dengan pin tetap di tengah, nama tempat dari Photon reverse, tombol lokasi saya (`pick`). Desktop tetap panel kiri + peta. Masuk langkah 3, area terbaik otomatis terpilih sehingga contoh gedung langsung tampil.
+- Masukan "Bantu kami menguji ide ini" wajib (minat, prioritas, biaya maks, kekhawatiran) setelah ajukan minat.
 
 ## Arsitektur
 - Next.js 15 (App Router, JS) di Vercel; repo `github.com/afnaing/hunikita`.

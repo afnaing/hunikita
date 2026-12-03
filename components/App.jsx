@@ -25,7 +25,8 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: ['SD'], inc: 13.5, hunian: 'sewa', sewa: 3.5, sewaLama: 0, tempuh: 55, moda: 'motor', tipe: null, skema: null, maxMenit: 45, area: null, pick: null, ping: null };
 const F0 = { minat: 0, skema: null, maks: '', prioritas: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '', email: '' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const SHEET_FOR_STEP = { 1: 'half', 2: 'full', 3: 'half', 4: 'full' };
+const pinOff = () => (innerWidth <= 760 ? [0, 0] : [227, 0]); // posisi pin tengah relatif pusat peta (desktop: di sisi kanan panel)
+const SUB2 = ['Keluarga', 'Keuangan', 'Perjalanan ke kantor'];
 
 /* ---------------- data ---------------- */
 function useData() {
@@ -58,7 +59,7 @@ let lazy = {};
 const loadLazy = (f) => (lazy[f] ||= fetch('/data/' + f).then((r) => r.json()));
 
 /* ---------------- search ---------------- */
-function Search({ value, onPick, label, color, letter, onMapPick, picking }) {
+function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
   const [q, setQ] = useState(''); const [res, setRes] = useState([]); const [hl, setHl] = useState(0); const t = useRef();
   useEffect(() => {
     clearTimeout(t.current);
@@ -81,17 +82,17 @@ function Search({ value, onPick, label, color, letter, onMapPick, picking }) {
   const pick = (x) => { onPick({ n: x.n, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); };
   return (
     <div className="f">
-      <span className="lab">{label}</span>
+      {!bare && <span className="lab">{label}</span>}
       <div className="srch">
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6.5" fill="none" stroke="#121418" strokeWidth="2.4" /><path d="M13.5 13.5 19 19" stroke="#121418" strokeWidth="2.4" strokeLinecap="round" /></svg>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari gedung, kawasan, atau jalan" aria-label={label} autoComplete="off"
           onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setHl((h) => Math.min(h + 1, res.length - 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHl((h) => Math.max(h - 1, 0)); } else if (e.key === 'Enter' && res[hl]) { e.preventDefault(); pick(res[hl]); } else if (e.key === 'Escape') setRes([]); }} />
         {res.length > 0 && <div className="sug" role="listbox">{res.map((x, i) => <button key={i} className={i === hl ? 'hl' : ''} onMouseDown={(e) => { e.preventDefault(); pick(x); }}><span><b>{x.n}</b><br /><small>{x.sub}</small></span></button>)}</div>}
       </div>
-      <div className="row" style={{ marginTop: 6 }}>
-        <button className="btn ghost sm" onClick={onMapPick} aria-pressed={picking}>{picking ? 'Ketuk peta… (batal)' : 'Pilih di peta'}</button>
+      {!bare && <div className="row" style={{ marginTop: 6 }}>
+        <button className="btn ghost sm" onClick={onMapPick}>Pilih di peta</button>
         {value && <div className="sel-loc"><Pin c={color} l={letter} /><span>{value.n}</span></div>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -129,7 +130,10 @@ export default function App() {
   const [p, setP] = useState(() => { const s = store.get('hk-profil'); return s ? { ...P0, ...s, anak: (s.anak || []).map(normAnak), area: null, pick: null } : P0; });
   const [step, setStep] = useState(1); const [maxStep, setMaxStep] = useState(1);
   const [picking, setPicking] = useState(null);
-  const [sheet, setSheet] = useState('half'); const [dragH, setDragH] = useState(null);
+  const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [sub, setSub] = useState(0); const [pk, setPk] = useState(null);
+  const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const areaRef = useRef(null);
+  useEffect(() => { const q = matchMedia('(max-width:760px)'); const f = () => setIsMob(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
+  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 2 ? 'form' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : 'strip';
   const [legend, setLegend] = useState(false);
   const [lay, setLay] = useState(LAY0);
   const [ajuOpen, setAjuOpen] = useState(false);
@@ -139,7 +143,7 @@ export default function App() {
   const [sesi, setSesi] = useState(uid);
   const up = (o) => setP((x) => ({ ...x, ...o }));
   const stageEl = useRef(); const mapEl = useRef(); const map = useRef(); const markers = useRef([]); const ready = useRef(false); const pickRef = useRef(null); const stepRef = useRef(1); const bodyEl = useRef();
-  pickRef.current = picking; stepRef.current = step;
+  pickRef.current = picking; stepRef.current = step; areaRef.current = p.area;
 
   useEffect(() => { store.set('hk-profil', { ...p, area: null, pick: null }); }, [p]);
 
@@ -197,15 +201,15 @@ export default function App() {
         m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; pop.remove(); });
       }
       m.on('click', 'kec-fill', (e) => { if (pickRef.current || stepRef.current !== 3) return; const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, area: id, pick: null })); });
+      mapEl.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       ready.current = true; setTick((t) => t + 1);
     };
     m.on('style.load', addLayers);
     m.on('error', (e) => { if (!loaded && /style|fetch|Failed/i.test(String(e?.error?.message || ''))) { clearTimeout(fb); m.setStyle(BLANK); } });
-    m.on('click', (e) => {
-      const who = pickRef.current; if (!who) return;
-      setP((x) => ({ ...x, [who]: { n: `Titik di peta (${e.lngLat.lat.toFixed(4)}, ${e.lngLat.lng.toFixed(4)})`, lon: e.lngLat.lng, lat: e.lngLat.lat }, ...(who === 'pasangan' ? { adaP: true } : {}) }));
-      setPicking(null);
-    });
+    m.on('click', (e) => { if (pickRef.current) m.easeTo({ center: e.lngLat, offset: pinOff(), duration: 400 }); });
+    let liftT;
+    m.on('move', () => { if (!pickRef.current) return; const st = stageEl.current; st?.classList.add('moving'); clearTimeout(liftT); liftT = setTimeout(() => st?.classList.remove('moving'), 160); });
+    m.on('moveend', () => { if (pickRef.current) onPickMove.current?.(); });
     return () => { clearTimeout(fb); ro.disconnect(); };
   }, [D]);
 
@@ -216,7 +220,7 @@ export default function App() {
     const mk = (el, ll, anchor) => markers.current.push(new maplibregl.Marker({ element: el, ...(anchor ? { anchor } : {}) }).setLngLat(ll).addTo(m));
     // kantor
     [['kantor', '#0e5a88', 'K'], ['pasangan', '#c48a00', 'P']].forEach(([k, c, l]) => {
-      const o = p[k]; if (!o || (k === 'pasangan' && !p.adaP)) return;
+      const o = p[k]; if (!o || (k === 'pasangan' && !p.adaP) || picking === k) return;
       const el = document.createElement('div'); el.className = 'opin'; el.innerHTML = pinSvg(c, l); el.title = o.n; mk(el, [o.lon, o.lat], 'bottom');
     });
     // area: isi warna sesuai kecocokan
@@ -254,7 +258,7 @@ export default function App() {
         m.getSource('fac')?.setData({ type: 'FeatureCollection', features: fe });
       });
     } else m.getSource('fac')?.setData({ type: 'FeatureCollection', features: [] });
-  }, [D, p, step, areas, gedung, tick, lay.gedung]);
+  }, [D, p, step, areas, gedung, tick, lay.gedung, picking]);
 
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
@@ -270,34 +274,84 @@ export default function App() {
   const mobile = () => innerWidth <= 760;
   const padding = () => {
     if (!mobile()) return { top: 60, bottom: 60, left: 480, right: 60 };
-    const ph = document.querySelector('.panel')?.getBoundingClientRect().height || innerHeight * 0.5;
-    return { top: 50, bottom: Math.min(ph + 20, (stageEl.current?.clientHeight || innerHeight) - 140), left: 30, right: 30 };
+    if (mode === 'map') return { top: 70, bottom: (document.querySelector('.carousel')?.offsetHeight || 190) + 12, left: 30, right: 30 };
+    return { top: 30, bottom: 30, left: 30, right: 30 };
   };
   useEffect(() => {
-    const m = map.current; if (!m || !ready.current) return;
-    const pad = padding();
+    const m = map.current; if (!m || !ready.current || picking) return;
+    const tm = setTimeout(() => { m.resize(); const pad = padding();
     if (step === 4 && sel) { m.flyTo({ center: [sel.c.lon, sel.c.lat], zoom: 14.2, padding: pad, duration: 900 }); return; }
     const pts = [];
     if (step >= 3 && ar) { pts.push([ar.a.bb[0], ar.a.bb[1]], [ar.a.bb[2], ar.a.bb[3]]); }
     else if (step === 3) cocok.slice(0, 6).forEach((r) => pts.push(r.a.anc));
     if (p.kantor) pts.push([p.kantor.lon, p.kantor.lat]); if (p.adaP && p.pasangan) pts.push([p.pasangan.lon, p.pasangan.lat]);
-    if (pts.length === 1) m.flyTo({ center: pts[0], zoom: 13, padding: pad, duration: 800 });
+    if (!pts.length) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.fitBounds([[106.69, -6.37], [106.98, -6.09]], { padding: pad, duration: 0 }); }
+    else if (pts.length === 1) m.flyTo({ center: pts[0], zoom: 13, padding: pad, duration: 800 });
     else if (pts.length > 1) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); const b = pts.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(pts[0], pts[0])); m.fitBounds(b, { padding: pad, maxZoom: 14, duration: 800 }); }
-  }, [step, p.area, p.pick, p.kantor, p.pasangan, p.adaP, tick, p.maxMenit, sheet]);
+    }, 80);
+    return () => clearTimeout(tm);
+  }, [step, p.area, p.pick, p.kantor, p.pasangan, p.adaP, tick, p.maxMenit, mode, picking]);
 
   /* ---------- nav & lembar bawah ---------- */
-  const go = useCallback((n) => { setStep(n); setMaxStep((m) => Math.max(m, n)); setPicking(null); setSheet(SHEET_FOR_STEP[n]); bodyEl.current?.scrollTo(0, 0); }, []);
+  const go = useCallback((n, sb = 0) => { setStep(n); setSub(sb); setMaxStep((m) => Math.max(m, n)); setPicking(null); bodyEl.current?.scrollTo(0, 0); }, []);
   const canNext = step === 1 ? !!p.kantor && (!p.adaP || !!p.pasangan) : true;
-  const drag = useRef(null);
-  const onDown = (e) => { if (!mobile() || e.target.closest('button:not(.grab)')) return; const el = e.currentTarget.parentElement; drag.current = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} };
-  const onMove = (e) => { const d = drag.current; if (!d) return; const dy = d.y - e.clientY; if (Math.abs(dy) > 4) d.moved = true; if (d.moved) setDragH(Math.max(110, Math.min(d.h + dy, (stageEl.current?.clientHeight || innerHeight) - 8))); };
-  const onUp = () => {
-    const d = drag.current; drag.current = null; if (!d) return;
-    const H = stageEl.current?.clientHeight || innerHeight;
-    if (!d.moved) { setSheet((s) => (s === 'full' ? 'half' : s === 'half' ? 'peek' : 'half')); setDragH(null); return; }
-    const h = dragH ?? d.h, snaps = [['peek', 150], ['half', H * 0.52], ['full', H - 8]];
-    setSheet(snaps.reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0]); setDragH(null);
+  useEffect(() => { bodyEl.current?.scrollTo(0, 0); }, [sub]);
+  // langkah 3: area terbaik langsung terpilih agar peta & contoh gedung langsung tampil
+  useEffect(() => { if (step === 3 && !p.area && cocok[0]) up({ area: cocok[0].a.id, pick: null }); }, [step, cocok[0]?.a.id]);
+
+  /* ---------- pemilih lokasi (pin tetap di tengah) ---------- */
+  const pickCenter = () => { const m = map.current, c = m.getContainer(), o = pinOff(); return m.unproject([c.clientWidth / 2 + o[0], c.clientHeight / 2 + o[1]]); };
+  onPickMove.current = () => {
+    if (!map.current) return;
+    const ll = pickCenter(), named = skipRev.current; skipRev.current = null;
+    if (named) { setPk({ lon: ll.lng, lat: ll.lat, n: named }); return; }
+    setPk({ lon: ll.lng, lat: ll.lat, n: '', busy: true });
+    clearTimeout(revT.current);
+    revT.current = setTimeout(async () => {
+      let n = `Titik di peta (${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)})`;
+      try {
+        const j = await (await fetch(`https://photon.komoot.io/reverse?lon=${ll.lng.toFixed(6)}&lat=${ll.lat.toFixed(6)}&limit=1`)).json();
+        const q = j.features?.[0]?.properties;
+        if (q) { const nm = q.name || [q.street, q.housenumber].filter(Boolean).join(' '); const sb = [q.district || q.locality, q.city].filter(Boolean).join(', '); if (nm || sb) n = [nm, sb].filter(Boolean).join(', '); }
+      } catch {}
+      setPk((x) => (x && x.lon === ll.lng && x.lat === ll.lat ? { ...x, n, busy: false } : x));
+    }, 350);
   };
+  const startPick = (who) => {
+    setPicking(who); setPk(null);
+    const own = p[who], o = own || p.kantor;
+    setTimeout(() => {
+      const m = map.current; if (!m) return;
+      m.resize(); m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      skipRev.current = own?.n || null;
+      m.easeTo({ center: o ? [o.lon, o.lat] : [106.815, -6.232], zoom: o ? 16 : 13.5, offset: pinOff(), duration: 0 });
+      setTimeout(() => onPickMove.current?.(), 30);
+    }, 60);
+  };
+  const flyPick = (v) => { skipRev.current = v.n; map.current?.easeTo({ center: [v.lon, v.lat], zoom: 16, offset: pinOff(), duration: 700 }); };
+  const confirmPick = () => { if (!pk || pk.busy) return; const who = picking; up({ [who]: { n: pk.n, lon: pk.lon, lat: pk.lat }, ...(who === 'kantor' ? { area: null, pick: null } : { adaP: true }) }); setPicking(null); };
+  const gps = () => {
+    if (!navigator.geolocation) { setPk((x) => ({ ...(x || {}), err: 'Perangkat tidak mendukung lokasi.' })); return; }
+    navigator.geolocation.getCurrentPosition((g) => map.current?.easeTo({ center: [g.coords.longitude, g.coords.latitude], zoom: 16.5, offset: pinOff(), duration: 700 }),
+      () => setPk((x) => ({ ...(x || {}), err: 'Lokasi perangkat tidak tersedia atau izin ditolak.' })), { enableHighAccuracy: true, timeout: 8000 });
+  };
+
+  /* ---------- kartu area geser (HP, langkah 3) ---------- */
+  const onTrack = () => {
+    clearTimeout(trackT.current);
+    trackT.current = setTimeout(() => {
+      const el = trackEl.current; if (!el) return;
+      const mid = el.scrollLeft + el.clientWidth / 2; let best = null, bd = 1e9;
+      for (const c of el.children) { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = c; } }
+      const id = best?.dataset.id; if (id && id !== areaRef.current) setP((x) => ({ ...x, area: id, pick: null }));
+    }, 140);
+  };
+  useEffect(() => {
+    if (mode !== 'map' || !p.area) return;
+    const t = trackEl.current, el = t?.querySelector(`[data-id="${p.area}"]`); if (!el) return;
+    const target = el.offsetLeft - (t.clientWidth - el.offsetWidth) / 2;
+    if (Math.abs(t.scrollLeft - target) > 8) t.scrollTo({ left: target, behavior: 'smooth' });
+  }, [p.area, mode]);
 
   /* ---------- kirim ke Sheet ---------- */
   const flush = useCallback(async () => {
@@ -335,7 +389,7 @@ export default function App() {
     const left = await send(record({ inisial: f.nama, minat: f.minat, skema_pilihan: f.skema || rek?.k || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
     setFb({ s: 'ok', msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : 'Terima kasih, masukan Anda tersimpan.' });
   };
-  const reset = () => { setAjuOpen(false); setP({ ...P0 }); setF(F0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
+  const reset = () => { setAjuOpen(false); setView3('peta'); setP({ ...P0 }); setF(F0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
 
   if (!D) return <div className="stage"><div style={{ padding: 30 }} className="mut">Memuat peta dan data…</div></div>;
 
@@ -350,6 +404,13 @@ export default function App() {
     <div className="stepline"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
   </>);
 
+  const info3 = <>
+        <p>Kecamatan di DKI diurutkan menurut <b>skor kecocokan</b> dengan kantor dan keluarga Anda. Geser <b>waktu tempuh maksimal</b> untuk menyaring, lalu ketuk area (di daftar atau di peta) untuk melihat detail.</p>
+        <ul><li><b>Skor</b> (0–100): waktu tempuh ke kantor 50% (penuh bila ≤15 mnt, nol bila ≥75 mnt), stasiun di area 15%, sekolah/PAUD/puskesmas sesuai anak 15%, rumah sakit & puskesmas 10%, potensi unit 10%.</li>
+          <li><b>Waktu tempuh</b> = jarak garis lurus × {A.detour} ÷ kecepatan rata-rata moda, dari stasiun terbaik di area atau titik tengah area. Estimasi, bukan rute sebenarnya.</li>
+          <li><b>Potensi unit</b> dihitung dari gedung kurang termanfaatkan yang terpetakan (ilustratif). Area tanpa gedung terpetakan tetap bisa dipasok dari lahan kosong atau penataan kawasan.</li>
+          <li><b>Contoh gedung</b> hanya opsi untuk membayangkan wujud hunian; tidak berarti gedung itu kosong atau pasti dipakai.</li></ul>
+  </>;
   let body, foot, popup = null;
   if (step === 1) {
     body = <>
@@ -360,16 +421,16 @@ export default function App() {
           <li>Cakupan prototipe: kantor di Jakarta Selatan; hunian dicari di seluruh DKI Jakarta.</li>
           <li>Data profil hanya disimpan di perangkat ini sampai Anda mengajukan minat.</li></ul>
       </Head>
-      <Search label="Kantor Anda" value={p.kantor} color="#0e5a88" letter="K" onPick={(v) => up({ kantor: v, area: null, pick: null })} picking={picking === 'kantor'} onMapPick={() => setPicking(picking === 'kantor' ? null : 'kantor')} />
+      <Search label="Kantor Anda" value={p.kantor} color="#0e5a88" letter="K" onPick={(v) => up({ kantor: v, area: null, pick: null })} onMapPick={() => startPick('kantor')} />
       {!p.kantor && <div className="chips hs" aria-label="Pilihan cepat">{KANTOR_CEPAT.map((k) => <button key={k[0]} onClick={() => up({ kantor: { n: k[0], lon: k[1], lat: k[2] }, area: null, pick: null })}>{k[0]}</button>)}</div>}
       <label className="check"><input type="checkbox" checked={p.adaP} onChange={(e) => up({ adaP: e.target.checked })} /> Pasangan bekerja</label>
-      {p.adaP && <Search label="Kantor pasangan" value={p.pasangan} color="#c48a00" letter="P" onPick={(v) => up({ pasangan: v })} picking={picking === 'pasangan'} onMapPick={() => setPicking(picking === 'pasangan' ? null : 'pasangan')} />}
+      {p.adaP && <Search label="Kantor pasangan" value={p.pasangan} color="#c48a00" letter="P" onPick={(v) => up({ pasangan: v })} onMapPick={() => startPick('pasangan')} />}
       <p className="protonote">{PROTO}</p>
     </>;
     foot = <><span /><button className="btn" disabled={!canNext} onClick={() => go(2)}>Lanjut: profil →</button></>;
   } else if (step === 2) {
     body = <>
-      <Head t="Profil keluarga & keuangan" info="Langkah 2 · Profil">
+      <Head t={SUB2[sub]} info="Langkah 2 · Profil">
         <p>Profil dipakai untuk menentukan <b>skema yang Anda penuhi</b>, tipe unit, dan fasilitas yang dinilai di sekitar hunian.</p>
         <ul><li><b>Anak</b>: dipakai menilai PAUD/TK, sekolah, dan puskesmas di area hunian.</li>
           <li><b>Penghasilan</b>: penghasilan rumah tangga per bulan. Batas MBR Jabodetabek Rp {A.mbrLajang} jt (lajang) / Rp {A.mbrNikah} jt (menikah) — berhak skema milik bersubsidi (FLPP). Di atas itu sampai Rp {A.batasProgram} jt = <i>missing middle</i>: skema sewa dan sewa-beli.</li>
@@ -377,22 +438,27 @@ export default function App() {
           <li><b>Transum</b> = transportasi umum: KRL, MRT, LRT, atau bus TransJakarta.</li>
           <li><b>Waktu tempuh</b> sekali jalan, dipakai membandingkan kondisi sekarang dengan HUNIKITA.</li></ul>
       </Head>
+      <div className="subdots" aria-label={'Bagian ' + (sub + 1) + ' dari 3'}>{SUB2.map((t, i) => <button key={t} className={i === sub ? 'on' : i < sub ? 'done' : ''} onClick={() => setSub(i)}>{t}</button>)}</div>
+      {sub === 0 && <>
       <div className="kv"><span className="lab">Status</span><div className="seg sm">{['lajang', 'menikah'].map((v) => <button key={v} aria-pressed={p.status === v} onClick={() => up({ status: v, tipe: null })}>{v === 'lajang' ? 'Lajang' : 'Menikah'}</button>)}</div></div>
       <div className="kv"><span className="lab">Anak</span>
         <div className="row stepper"><button className="btn ghost sm" aria-label="Kurangi anak" onClick={() => up({ anak: p.anak.slice(0, -1), tipe: null })}>−</button><b>{p.anak.length}</b><button className="btn ghost sm" aria-label="Tambah anak" onClick={() => p.anak.length < 5 && up({ anak: [...p.anak, 'Balita'], tipe: null })}>+</button></div></div>
       {p.anak.length > 0 && <div className="anaks">{p.anak.map((j, i) => <select key={i} aria-label={'Usia anak ' + (i + 1)} value={j} onChange={(e) => up({ anak: p.anak.map((x, k) => (k === i ? e.target.value : x)) })}>{ANAK.map((x) => <option key={x.k} value={x.k}>{x.l}</option>)}</select>)}</div>}
+      </>}
+      {sub === 1 && <>
       <div className="f"><div className="row between"><label className="lab" htmlFor="inc">Penghasilan RT</label><span className="val">Rp {p.inc.toLocaleString('id-ID')} jt/bln <span className={'tag ' + (p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[0]}>{(p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[1]}</span></span></div>
         <input id="inc" type="range" min="6" max="25" step="0.5" value={p.inc} onChange={(e) => up({ inc: +e.target.value })} /></div>
       <div className="f"><span className="lab">Tinggal sekarang</span>
         <div className="seg sm">{HUNIAN.map(([v, l]) => <button key={v} aria-pressed={p.hunian === v} onClick={() => up({ hunian: v, sewa: v === 'keluarga' ? 0 : p.sewa || 3.5, skema: null })}>{l}</button>)}</div></div>
-      <div className="grid2">
-        <Uang id="sewa" label={p.hunian === 'kpr' ? 'Cicilan KPR' : p.hunian === 'keluarga' ? 'Kontribusi' : 'Sewa'} value={p.sewa} onChange={(v) => up({ sewa: v || 0 })} />
-        <Num id="tmp" label="Ke kantor" value={p.tempuh} step={5} onChange={(v) => up({ tempuh: v })} unit="mnt" />
-      </div>
+      <Uang id="sewa" label={p.hunian === 'kpr' ? 'Cicilan KPR per bulan' : p.hunian === 'keluarga' ? 'Kontribusi ke keluarga' : 'Sewa per bulan'} value={p.sewa} onChange={(v) => up({ sewa: v || 0 })} />
       {p.hunian === 'kpr' && <Uang id="sl" label="Sewa rumah lama bila disewakan" value={p.sewaLama} onChange={(v) => up({ sewaLama: v || 0 })} />}
+      </>}
+      {sub === 2 && <>
+      <Num id="tmp" label="Waktu ke kantor (sekali jalan)" value={p.tempuh} step={5} onChange={(v) => up({ tempuh: v })} unit="mnt" />
       <div className="f"><span className="lab">Moda ke kantor</span><div className="seg sm">{MODA.map(([v, l]) => <button key={v} aria-pressed={p.moda === v} onClick={() => up({ moda: v })}>{l}</button>)}</div></div>
+      </>}
     </>;
-    foot = <><button className="btn ghost" onClick={() => go(1)} aria-label="Kembali">←</button><button className="btn" onClick={() => go(3)}>Cari area hunian →</button></>;
+    foot = <><button className="btn ghost" onClick={() => (sub ? setSub(sub - 1) : go(1))} aria-label="Kembali">←</button>{sub < 2 ? <button className="btn" onClick={() => setSub(sub + 1)}>Lanjut: {SUB2[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={() => go(3)}>Cari area hunian →</button>}</>;
   } else if (step === 3) {
     const areaCard = (r) => {
       const open = r.a.id === p.area, a = r.a;
@@ -422,20 +488,14 @@ export default function App() {
       );
     };
     body = <>
-      <Head t="Area hunian untuk Anda" info="Langkah 3 · Area">
-        <p>Kecamatan di DKI diurutkan menurut <b>skor kecocokan</b> dengan kantor dan keluarga Anda. Geser <b>waktu tempuh maksimal</b> untuk menyaring, lalu ketuk area (di daftar atau di peta) untuk melihat detail.</p>
-        <ul><li><b>Skor</b> (0–100): waktu tempuh ke kantor 50% (penuh bila ≤15 mnt, nol bila ≥75 mnt), stasiun di area 15%, sekolah/PAUD/puskesmas sesuai anak 15%, rumah sakit & puskesmas 10%, potensi unit 10%.</li>
-          <li><b>Waktu tempuh</b> = jarak garis lurus × {A.detour} ÷ kecepatan rata-rata moda, dari stasiun terbaik di area atau titik tengah area. Estimasi, bukan rute sebenarnya.</li>
-          <li><b>Potensi unit</b> dihitung dari gedung kurang termanfaatkan yang terpetakan (ilustratif). Area tanpa gedung terpetakan tetap bisa dipasok dari lahan kosong atau penataan kawasan.</li>
-          <li><b>Contoh gedung</b> hanya opsi untuk membayangkan wujud hunian; tidak berarti gedung itu kosong atau pasti dipakai.</li></ul>
-      </Head>
+      <Head t="Area hunian untuk Anda" info="Langkah 3 · Area">{info3}</Head>
       <div className="f"><label className="lab" htmlFor="mx">Waktu tempuh maksimal: {p.maxMenit} menit{p.adaP ? ' (Anda & pasangan)' : ''}</label><input id="mx" type="range" min="15" max="90" step="5" value={p.maxMenit} onChange={(e) => up({ maxMenit: +e.target.value })} /></div>
-      <p className="cnt"><b>{cocok.length} dari {areas.length} kecamatan</b> masuk batas waktu · urut skor kecocokan</p>
+      <div className="row between"><p className="cnt"><b>{cocok.length} dari {areas.length} kecamatan</b> masuk batas waktu</p>{isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}</div>
       {cocok.length === 0 && <p className="note">Belum ada area dalam {p.maxMenit} menit. Naikkan batas waktu tempuh.</p>}
       {cocok.slice(0, 10).map(areaCard)}
       {ar && !cocok.slice(0, 10).includes(ar) && areaCard(ar)}
     </>;
-    foot = <><button className="btn ghost" onClick={() => go(2)} aria-label="Kembali">←</button>{ar ? <button className="btn" onClick={() => go(4)}>Lihat solusi →</button> : <button className="btn" disabled={!cocok[0]} onClick={() => { up({ area: cocok[0].a.id, pick: null }); go(4); }}>Pakai area terbaik →</button>}</>;
+    foot = <><button className="btn ghost" onClick={() => go(2, 2)} aria-label="Kembali">←</button>{ar ? <button className="btn" onClick={() => go(4)}>Lihat solusi →</button> : <button className="btn" disabled={!cocok[0]} onClick={() => { up({ area: cocok[0].a.id, pick: null }); go(4); }}>Pakai area terbaik →</button>}</>;
   } else if (!ar) {
     body = <p className="mut">Pilih area hunian dulu di langkah 3.</p>;
     foot = <><button className="btn ghost" onClick={() => go(3)}>← Area</button><span /></>;
@@ -570,9 +630,33 @@ export default function App() {
   }
 
   return (
-    <div className="stage" ref={stageEl}>
+    <div className={'stage m-' + mode + ' s' + step} ref={stageEl}>
       <div ref={mapEl} className="map" aria-label="Peta Jakarta" />
-      {picking && <div className="hint">Ketuk lokasi kantor {picking === 'kantor' ? 'Anda' : 'pasangan'} di peta</div>}
+      {mode === 'map' && <div className="mtop"><button className="btn ghost sm" onClick={() => go(2, 2)} aria-label="Kembali">←</button><span className="grow">Langkah 3 dari 4 · <b>Area</b></span><Info title="Langkah 3 · Area">{info3}</Info></div>}
+      {mode === 'map' && <div className="carousel">
+        <div className="cbar"><span><b>{cocok.length}</b> area ≤</span>
+          <span className="tstep"><button onClick={() => up({ maxMenit: Math.max(15, p.maxMenit - 5) })} aria-label="Kurangi batas waktu">−</button><b>{p.maxMenit} mnt</b><button onClick={() => up({ maxMenit: Math.min(90, p.maxMenit + 5) })} aria-label="Tambah batas waktu">+</button></span>
+          <button className="btn ghost sm" onClick={() => setView3('daftar')}>Daftar</button></div>
+        <div className="ctrack" ref={trackEl} onScroll={onTrack}>
+          {(() => { const list = cocok.slice(0, 10); if (ar && !list.includes(ar)) list.push(ar); return list; })().map((r) => { const on = r.a.id === p.area; return (
+            <div key={r.a.id} data-id={r.a.id} className={'ccard' + (on ? ' on' : '')} onClick={() => !on && up({ area: r.a.id, pick: null })}>
+              <div className="hd"><span className="n">{rankOf.get(r.a.id)}</span><span className="grow"><b>{r.a.nama}</b> <small className="mut">Jakarta {r.a.kota}</small></span><span className="sc">{r.skor}<small>skor</small></span></div>
+              <p>±{Math.round(r.tr[0].menit)} mnt ke kantor{r.tr[1] ? ` · pasangan ±${Math.round(r.tr[1].menit)}` : ''} · {r.a.st.length ? `${r.a.st.length} stasiun` : `stasiun ${(r.a.stD / 1000).toFixed(1)} km`}</p>
+              <p className="mut">{on ? (sel ? <>Gedung contoh: <b>{sel.c.nama}</b></> : gedung.length ? `${gedung.length} contoh gedung di peta — ketuk ikonnya` : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`) : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`}</p>
+              <button className="btn sm wide" onClick={(e) => { e.stopPropagation(); up({ area: r.a.id }); go(4); }}>Lihat solusi →</button>
+            </div>); })}
+          {cocok.length === 0 && !ar && <div className="ccard">Belum ada area dalam {p.maxMenit} menit. Ketuk <b>+</b> untuk menaikkan batas waktu tempuh.</div>}
+        </div>
+      </div>}
+      {picking && <div className="picker">
+        <div className="ptop"><button className="btn ghost sm" onClick={() => setPicking(null)}>← Batal</button><Search bare label={'Cari kantor ' + (picking === 'kantor' ? 'Anda' : 'pasangan')} onPick={flyPick} /></div>
+        <span className="cdot" /><div className="cpin" dangerouslySetInnerHTML={{ __html: pinSvg(picking === 'kantor' ? '#0e5a88' : '#c48a00', picking === 'kantor' ? 'K' : 'P') }} />
+        <button className="gps" onClick={gps} aria-label="Gunakan lokasi saya" title="Lokasi saya"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></button>
+        <div className="pcard"><small>Lokasi kantor {picking === 'kantor' ? 'Anda' : 'pasangan'}</small>
+          <b>{!pk || pk.busy ? 'Mencari nama tempat…' : pk.n}</b>
+          {pk?.err ? <span className="errtxt">{pk.err}</span> : <span className="note">Geser peta sampai pin tepat di kantor.</span>}
+          <button className="btn wide" disabled={!pk || pk.busy} onClick={confirmPick}>Pakai lokasi ini</button></div>
+      </div>}
       <div className={'legend' + (legend ? ' open' : '')}>
         <button className="ltog" onClick={() => setLegend(!legend)} aria-expanded={legend} aria-label="Keterangan peta">
           <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 1 6.5 10 11l9-4.5L10 2Zm-6.6 7.7L1 11l9 4.5 9-4.5-2.4-1.3L10 12.6 3.4 9.7Z" fill="currentColor" /></svg></button>
@@ -582,9 +666,8 @@ export default function App() {
           <span className="lsw"><i style={{ background: '#0b7a7d', opacity: 0.4, borderRadius: 2 }} />Area cocok</span>
         </div>
       </div>
-      <section className={'panel ' + sheet + (dragH ? ' dragging' : '')} style={dragH ? { height: dragH } : undefined} aria-label="Langkah">
-        <div className="phead" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-          <button className="grab" aria-label="Ubah tinggi panel"><span /></button>
+      <section className="panel" aria-label="Langkah">
+        <div className="phead">
           {Steps}
         </div>
         <div className="pbody" ref={bodyEl}>{body}</div>
