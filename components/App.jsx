@@ -39,7 +39,14 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: ['SD'], inc: 13.5, hunian: 'sewa', sewa: 3.5, sewaLama: 0, tempuh: 55, moda: 'motor', tipe: null, skema: null, maxMenit: 45, area: null, pick: null, ping: null };
 const F0 = { minat: 0, skema: null, maks: '', prioritas: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '', email: '' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const pinOff = () => (innerWidth <= 760 ? [0, 0] : [227, 0]); // posisi pin tengah relatif pusat peta (desktop: di sisi kanan panel)
+/** Posisi ujung pin pemilih relatif pusat peta. Desktop: tengah area di kanan panel. HP: tengah ruang peta yang terlihat (antara kotak cari dan kartu bawah). */
+const pinOff = () => {
+  if (innerWidth > 760) return [227, 0];
+  const mp = document.querySelector('.stage>.map'), pc = document.querySelector('.pcard'), pt = document.querySelector('.ptop');
+  if (!mp || !pc) return [0, 0];
+  const r = mp.getBoundingClientRect(), top = (pt ? pt.getBoundingClientRect().bottom : r.top) - r.top, bot = pc.getBoundingClientRect().top - r.top;
+  return [0, Math.round((top + bot) / 2 - r.height / 2 + 24)];
+};
 const SUB2 = ['Keluarga', 'Keuangan', 'Perjalanan ke kantor'];
 
 /* ---------------- data ---------------- */
@@ -136,7 +143,7 @@ function Info({ title, children }) {
   const [o, setO] = useState(false);
   return <><button type="button" className="qi" onClick={() => setO(true)} aria-label={'Penjelasan: ' + title}>?</button>{o && <Modal title={title} onClose={() => setO(false)}>{children}</Modal>}</>;
 }
-const Head = ({ t, info, children }) => <div className="hrow"><h2>{t}</h2><Info title={info}>{children}</Info></div>;
+const Head = ({ t, info, children, noInfo }) => <div className="hrow"><h2>{t}</h2>{!noInfo && <Info title={info}>{children}</Info>}</div>;
 
 /* ---------------- main ---------------- */
 export default function App() {
@@ -145,10 +152,11 @@ export default function App() {
   const [step, setStep] = useState(1); const [maxStep, setMaxStep] = useState(1);
   const [picking, setPicking] = useState(null);
   const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [sub, setSub] = useState(0); const [pk, setPk] = useState(null);
-  const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const areaRef = useRef(null);
+  const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const areaRef = useRef(null); const pkRef = useRef(null);
   useEffect(() => { const q = matchMedia('(max-width:760px)'); const f = () => setIsMob(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
   const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : 'sheet';
   const [sec4, setSec4] = useState(null);
+  const [py, setPy] = useState(0); const pyRef = useRef(0);
   const [legend, setLegend] = useState(false);
   const [lay, setLay] = useState(LAY0);
   const [ajuOpen, setAjuOpen] = useState(false);
@@ -158,7 +166,7 @@ export default function App() {
   const [sesi, setSesi] = useState(uid);
   const up = (o) => setP((x) => ({ ...x, ...o }));
   const stageEl = useRef(); const mapEl = useRef(); const map = useRef(); const markers = useRef([]); const ready = useRef(false); const pickRef = useRef(null); const stepRef = useRef(1); const bodyEl = useRef();
-  pickRef.current = picking; stepRef.current = step; areaRef.current = p.area;
+  pickRef.current = picking; stepRef.current = step; areaRef.current = p.area; pkRef.current = pk;
 
   useEffect(() => { store.set('hk-profil', { ...p, area: null, pick: null }); }, [p]);
 
@@ -347,6 +355,32 @@ export default function App() {
     if (isMob && step === 1) { if (who === 'kantor' && p.adaP) startPick('pasangan', { lon: pk.lon, lat: pk.lat }); else go(2); return; }
     setPicking(null);
   };
+  // pin pemilih ikut tinggi kartu bawah; peta digeser agar titik di bawah pin tidak berubah
+  useEffect(() => {
+    if (!picking) return;
+    const upd = () => { const y = pinOff()[1], d = y - pyRef.current; if (!d) return; pyRef.current = y; setPy(y); const m = map.current; if (m && ready.current) { skipRev.current = pkRef.current?.n || null; m.panBy([0, -d], { duration: 0 }); } };
+    upd(); const pc = document.querySelector('.pcard'); const ro = new ResizeObserver(upd); if (pc) ro.observe(pc); addEventListener('resize', upd);
+    return () => { ro.disconnect(); removeEventListener('resize', upd); };
+  }, [picking, isMob]);
+  /* ---------- tombol back perangkat mengikuti langkah aplikasi ---------- */
+  const backRef = useRef();
+  backRef.current = () => {
+    const dr = document.querySelector('.drawer.open .dhead button'); if (dr) { dr.click(); return true; }
+    const x = document.querySelector('.modal .mhead .x'); if (x) { x.click(); return true; }
+    if (picking && !(isMob && step === 1)) { setPicking(null); return true; }
+    if (isMob && step === 1 && picking === 'pasangan') { startPick('kantor'); return true; }
+    if (step === 2) { if (sub) setSub(sub - 1); else go(1); return true; }
+    if (step === 3) { if (isMob && view3 === 'daftar') setView3('peta'); else go(2, 2); return true; }
+    if (step === 4) { go(3); return true; }
+    return false;
+  };
+  useEffect(() => {
+    const st = () => ({ ...(history.state || {}), hk: 1 });
+    if (!history.state?.hk) history.pushState(st(), '');
+    const on = () => { if (backRef.current?.()) history.pushState(st(), ''); else history.back(); };
+    addEventListener('popstate', on);
+    return () => removeEventListener('popstate', on);
+  }, []);
   // HP: langkah 1 = peta pemilih
   useEffect(() => { if (isMob && step === 1 && !picking) startPick('kantor'); }, [isMob, step, picking]);
   const gps = () => {
@@ -415,13 +449,6 @@ export default function App() {
   /* ---------- panel ---------- */
   const inc = p.inc * 1e6;
   const mbr = mbrOf(A, p);
-  const Steps = (<>
-    <div className="steps">
-      <span className="fill" style={{ width: `calc(${((step - 1) / 3) * 100}% - ${((step - 1) / 3) * 24}px)` }} />
-      {NAMES.map((n, i) => <button key={n} className={i + 1 === step ? 'cur' : i + 1 < step ? 'done' : ''} disabled={i + 1 > maxStep || (i + 1 === 4 && !p.area)} onClick={() => go(i + 1)}><b>{i + 1}</b>{n}</button>)}
-    </div>
-    <div className="stepline"><div className="row between"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span>{step === 3 && isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}</div><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
-  </>);
 
   const info3 = <>
         <p>Kecamatan di DKI diurutkan menurut <b>skor kecocokan</b> dengan kantor dan keluarga Anda. Geser <b>waktu tempuh maksimal</b> untuk menyaring, lalu ketuk area (di daftar atau di peta) untuk melihat detail.</p>
@@ -455,6 +482,13 @@ export default function App() {
           <li>Di peta: lingkaran putus-putus = 1 km dari gedung contoh, titik hijau = sekolah, titik merah = RS/puskesmas.</li>
           <li>Alur layanan dan dokumen bersifat ilustratif. Semua angka estimasi.</li></ul>
   </>;
+  const Steps = (<>
+    <div className="steps">
+      <span className="fill" style={{ width: `calc(${((step - 1) / 3) * 100}% - ${((step - 1) / 3) * 24}px)` }} />
+      {NAMES.map((n, i) => <button key={n} className={i + 1 === step ? 'cur' : i + 1 < step ? 'done' : ''} disabled={i + 1 > maxStep || (i + 1 === 4 && !p.area)} onClick={() => go(i + 1)}><b>{i + 1}</b>{n}</button>)}
+    </div>
+    <div className="stepline"><div className="row between"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span>{step === 3 && isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}{isMob && (step === 2 || step === 4) && <Info title={'Langkah ' + step + ' · ' + NAMES[step - 1]}>{step === 2 ? info2 : info4}</Info>}</div><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
+  </>);
   let body, foot, popup = null, popup2 = null;
   if (step === 1) {
     body = <>
@@ -463,7 +497,6 @@ export default function App() {
       {!p.kantor && <div className="chips hs" aria-label="Pilihan cepat">{KANTOR_CEPAT.map((k) => <button key={k[0]} onClick={() => up({ kantor: { n: k[0], lon: k[1], lat: k[2] }, area: null, pick: null })}>{k[0]}</button>)}</div>}
       <label className="check"><input type="checkbox" checked={p.adaP} onChange={(e) => up({ adaP: e.target.checked })} /> Pasangan bekerja</label>
       {p.adaP && <Search label="Kantor pasangan" value={p.pasangan} color="#c48a00" letter="P" onPick={(v) => up({ pasangan: v })} onMapPick={() => startPick('pasangan')} />}
-      <p className="protonote">{PROTO}</p>
     </>;
     foot = <><span /><button className="btn" disabled={!canNext} onClick={() => go(2)}>Lanjut: profil →</button></>;
   } else if (step === 2) {
@@ -484,7 +517,7 @@ export default function App() {
       <div className="f"><span className="lab">Moda ke kantor</span><div className="seg sm">{MODA.map(([v, l]) => <button key={v} aria-pressed={p.moda === v} onClick={() => up({ moda: v })}>{l}</button>)}</div></div>
     </>];
     body = <>
-      <Head t={<>{SUB2[sub]} <small className="mut">{sub + 1}/3</small></>} info="Langkah 2 · Profil">{info2}</Head>
+      <Head noInfo={isMob} t={<>{SUB2[sub]} <small className="mut">{sub + 1}/3</small></>} info="Langkah 2 · Profil">{info2}</Head>
       {s2[sub]}
     </>;
     foot = <><button className="btn ghost" onClick={() => (sub ? setSub(sub - 1) : go(1))} aria-label="Kembali">←</button>{sub < 2 ? <button className="btn" onClick={() => setSub(sub + 1)}>Lanjut: {SUB2[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={() => go(3)}>Cari area hunian →</button>}</>;
@@ -543,7 +576,7 @@ export default function App() {
     const dok = ['KTP & Kartu Keluarga', 'NPWP', 'Slip gaji 3 bulan terakhir', 'Surat keterangan kerja dari kantor', ...(rek?.milik ? ['Surat pernyataan belum memiliki rumah', 'Rekening koran 3 bulan'] : []), ...(p.hunian === 'kpr' ? ['Bukti cicilan rumah lama (untuk prioritas jarak)'] : [])];
     const x4plan = <>
       {rek ? <div className="plan">
-        <div className="row between"><span className="tag red">Rekomendasi</span>{isMob && <Info title="Langkah 4 · Solusi">{info4}</Info>}</div>
+        <div className="row between"><span className="tag red">Rekomendasi</span></div>
         <h3>Skema {rek.k} · {rek.n}</h3>
         <p>Tipe {tipe} di <b>Kec. {a.nama}</b>, Jakarta {a.kota}{sel ? <> · gedung contoh <b>{sel.c.nama}</b></> : null}</p>
         <div className="kpi">
@@ -615,7 +648,6 @@ export default function App() {
       {x4plan}{x4tipe}
       <nav className="menu4" aria-label="Detail solusi">{Object.entries(SEC4).map(([k, [t, d]]) => <button key={k} onClick={() => setSec4(k)}><span><b>{t}</b><small>{d}</small></span><i aria-hidden="true">›</i></button>)}</nav>
       {x4ok}
-      <p className="protonote">{PROTO}</p>
     </>;
     foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke area">←</button>
       {aju.s === 'ok' ? (fb.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Selesai · {aju.ref}</button> : <button className="btn" onClick={() => setAjuOpen(true)}>Lengkapi masukan →</button>)
@@ -682,7 +714,7 @@ export default function App() {
           {cocok.length === 0 && !ar && <div className="ccard">Belum ada area dalam {p.maxMenit} menit. Ketuk <b>+</b> untuk menaikkan batas waktu tempuh.</div>}
         </div>
       </div>}
-      {picking && <div className="picker">
+      {picking && <div className="picker" style={{ '--py': py + 'px' }}>
         <div className="ptop">{!(isMob && step === 1) && <button className="btn ghost sm" onClick={() => setPicking(null)}>← Batal</button>}<Search bare label={'Cari kantor ' + (picking === 'kantor' ? 'Anda' : 'pasangan')} onPick={flyPick} /></div>
         <span className="cdot" /><div className="cpin" dangerouslySetInnerHTML={{ __html: pinSvg(picking === 'kantor' ? '#0e5a88' : '#c48a00', picking === 'kantor' ? 'K' : 'P') }} />
         <button className="gps" onClick={gps} aria-label="Gunakan lokasi saya" title="Lokasi saya"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></button>
@@ -697,7 +729,6 @@ export default function App() {
           <div className="row mfoot">
             {isMob && step === 1 && picking === 'pasangan' && <button className="btn ghost" style={{ flex: 'none' }} onClick={() => startPick('kantor')} aria-label="Kembali ke kantor Anda">←</button>}
             <button className="btn" disabled={!pk || pk.busy} onClick={confirmPick}>{!(isMob && step === 1) ? 'Pakai lokasi ini' : picking === 'kantor' && p.adaP ? 'Lanjut: kantor pasangan →' : 'Lanjut: profil →'}</button></div>
-          {isMob && step === 1 && <p className="protonote">{PROTO}</p>}
         </div>
       </div>}
       <div className={'legend' + (legend ? ' open' : '')}>
