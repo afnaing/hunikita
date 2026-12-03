@@ -1,6 +1,8 @@
 // Mengambil tab "Asumsi" dan "Kandidat" dari Google Sheet lewat Apps Script.
+// Hasil di-cache di server/CDN 60 detik (ISR) supaya halaman peta tidak menunggu Apps Script (bisa 2–4 dtk).
 // Bila belum dikonfigurasi atau gagal, frontend memakai nilai bawaan di repo.
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-static';
+export const revalidate = 60;
 
 export async function GET() {
   const url = process.env.APPS_SCRIPT_URL, token = process.env.APPS_SCRIPT_TOKEN;

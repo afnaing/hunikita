@@ -21,7 +21,7 @@ export default function Nav() {
       <aside className={'drawer' + (open ? ' open' : '')} aria-hidden={!open} aria-label="Menu">
         <div className="dhead"><b>Menu</b><button onClick={() => setOpen(false)} aria-label="Tutup menu">✕</button></div>
         {L.map(([h, t, d]) => <Link key={h} href={h} className={p === h ? 'on' : ''} tabIndex={open ? 0 : -1}><b>{t}</b><small>{d}</small></Link>)}
-        <p className="dproto">PROTOTYPE - bukan layanan resmi. Gedung kandidat bersifat ilustratif; status hunian gedung tidak diketahui.</p>
+        <p className="dproto"><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#ketentuan" tabIndex={open ? 0 : -1}>Ketentuan</Link> · <Link href="/kebijakan#bantuan" tabIndex={open ? 0 : -1}>Bantuan</Link></p>
         <p className="note">Tugas design thinking · SDG 11 Affordable Housing · Universitas Bakrie</p>
       </aside>
     </>

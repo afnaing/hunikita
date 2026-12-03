@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import maplibregl from 'maplibre-gl';
+import Link from 'next/link';
 import { A0, PINGGIRAN, KANTOR_CEPAT } from '@/lib/asumsi';
 import { JEN, ANAK, anakIdx, normAnak, hav, rp, tipeAuto, skema, rekomendasi, nilai, nilaiArea, sekarang, pinggiran, biayaHunikita, mbrOf } from '@/lib/calc';
 import { FloorPlan, UnitPlan } from '@/components/Plans';
@@ -12,33 +13,43 @@ const KH = ['Keamanan & struktur gedung', 'Ukuran unit', 'Status kepemilikan', '
 const PRIO = ['Dekat kantor', 'Biaya paling murah', 'Unit lebih luas', 'Bisa jadi milik'];
 const NAMES = ['Kantor', 'Profil', 'Area', 'Solusi'];
 const HUNIAN = [['sewa', 'Sewa / kontrak / kos'], ['kpr', 'Cicil KPR / rumah sendiri'], ['keluarga', 'Tinggal dengan keluarga']];
-const PROTO = 'PROTOTYPE - bukan layanan resmi. Gedung kandidat bersifat ilustratif; status hunian gedung tidak diketahui.';
+const PROTO = <><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#ketentuan">Ketentuan</Link> · <Link href="/kebijakan#bantuan">Bantuan</Link></>;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+const pinSvg = (c, l) => `<svg width="30" height="40" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 2 23.5 2 14.5a13 13 0 0 1 26 0C28 23.5 15 39 15 39Z" fill="${c}" stroke="#fff" stroke-width="2.5"/><text x="15" y="19.5" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${l}</text></svg>`;
+const Pin = ({ c, l }) => <span className="pin" dangerouslySetInnerHTML={{ __html: pinSvg(c, l) }} />;
 const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: ['SD'], inc: 13.5, hunian: 'sewa', sewa: 3.5, sewaLama: 0, tempuh: 55, moda: 'motor', tipe: null, skema: null, maxMenit: 45, area: null, pick: null, ping: null };
-const F0 = { minat: 0, skema: null, maks: '', prioritas: '', khawatir: [], kom: '', nama: '', hp: '' };
+const F0 = { minat: 0, skema: null, maks: '', prioritas: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '', email: '' };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SHEET_FOR_STEP = { 1: 'half', 2: 'full', 3: 'half', 4: 'full' };
 
 /* ---------------- data ---------------- */
 function useData() {
   const [d, setD] = useState(null);
+  const [cfg, setCfg] = useState(null);
   useEffect(() => {
     const get = (f) => fetch('/data/' + f).then((r) => r.json());
-    Promise.all([get('kandidat.json'), get('stasiun.json'), get('kecamatan.geojson'), get('kota.geojson'), get('area.json'), fetch('/api/config').then((r) => r.json()).catch(() => ({ sumber: 'bawaan' }))])
-      .then(([kand, st, kec, kota, area, cfg]) => {
-        const A = { ...A0, ...(cfg.asumsi || {}) };
-        const useSheet = cfg.kandidat && Object.keys(cfg.kandidat).length > 0;
-        const all = kand.map((c) => {
-          const s = useSheet ? cfg.kandidat[c.id] : null;
-          return { ...c, nama: (s && s.nama) || c.nama, catatan: s?.catatan || '', tampil: useSheet ? !!s?.tampil : c.tampil };
-        });
-        const unit = Object.fromEntries(all.map((c) => [c.id, c.unit]));
+    Promise.all([get('kandidat.json'), get('stasiun.json'), get('kecamatan.geojson'), get('kota.geojson'), get('area.json'), get('mask.geojson')])
+      .then(([kand, st, kec, kota, area, mask]) => {
         const kecF = { ...kec, features: kec.features.map((f) => ({ ...f, properties: { ...f.properties, id: slug(f.properties.nama) } })) };
-        setD({ A, all, cand: all.filter((c) => c.tampil), unit, st, kec: kecF, kota, area, sumber: cfg.sumber });
+        setD({ kand, st, kec: kecF, kota, area, mask });
       });
+    // asumsi & kurasi kandidat dari Sheet: tidak menahan peta; diterapkan begitu tiba
+    fetch('/api/config').then((r) => r.json()).catch(() => ({ sumber: 'bawaan' })).then(setCfg);
   }, []);
-  return d;
+  return useMemo(() => {
+    if (!d) return null;
+    const c = cfg || {};
+    const A = { ...A0, ...(c.asumsi || {}) };
+    const useSheet = c.kandidat && Object.keys(c.kandidat).length > 0;
+    const all = d.kand.map((k) => {
+      const s = useSheet ? c.kandidat[k.id] : null;
+      return { ...k, nama: (s && s.nama) || k.nama, catatan: s?.catatan || '', tampil: useSheet ? !!s?.tampil : k.tampil };
+    });
+    const unit = Object.fromEntries(all.map((k) => [k.id, k.unit]));
+    return { ...d, A, all, cand: all.filter((k) => k.tampil), unit, sumber: c.sumber };
+  }, [d, cfg]);
 }
 let lazy = {};
 const loadLazy = (f) => (lazy[f] ||= fetch('/data/' + f).then((r) => r.json()));
@@ -76,12 +87,19 @@ function Search({ value, onPick, label, color, letter, onMapPick, picking }) {
       </div>
       <div className="row" style={{ marginTop: 6 }}>
         <button className="btn ghost sm" onClick={onMapPick} aria-pressed={picking}>{picking ? 'Ketuk peta… (batal)' : 'Pilih di peta'}</button>
-        {value && <div className="sel-loc"><span className="pin" style={{ background: color }}><i>{letter}</i></span><span>{value.n}</span></div>}
+        {value && <div className="sel-loc"><Pin c={color} l={letter} /><span>{value.n}</span></div>}
       </div>
     </div>
   );
 }
 
+/** Input Rupiah berformat (2.500.000); nilai disimpan dalam juta */
+const Uang = ({ id, label, value, onChange, unit = '/bln' }) => (
+  <div className="fld"><label className="lab" htmlFor={id}>{label}</label>
+    <div className="unit rp"><b>Rp</b><input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="0"
+      value={value === '' || value == null ? '' : Math.round(value * 1e6).toLocaleString('id-ID')}
+      onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 10); onChange(d ? +d / 1e6 : ''); }} /><span>{unit}</span></div></div>
+);
 const Num = ({ id, label, value, onChange, step = 0.1, unit }) => (
   <div className="fld"><label className="lab" htmlFor={id}>{label}</label>
     <div className="unit"><input id={id} type="number" min="0" step={step} inputMode="decimal" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} />{unit && <span>{unit}</span>}</div></div>
@@ -125,7 +143,7 @@ export default function App() {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!D || map.current) return;
-    const m = new maplibregl.Map({ container: mapEl.current, style: STYLE, center: [106.83, -6.24], zoom: 10.5, attributionControl: { compact: true } });
+    const m = new maplibregl.Map({ container: mapEl.current, style: STYLE, center: [106.83, -6.24], zoom: 10.5, minZoom: 8.5, maxZoom: 17, maxBounds: [[106.1, -6.95], [107.45, -5.8]], attributionControl: { compact: true } });
     map.current = m;
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     const ro = new ResizeObserver(() => m.resize()); ro.observe(mapEl.current);
@@ -135,6 +153,8 @@ export default function App() {
       loaded = true; clearTimeout(fb);
       const hasGlyph = !!m.getStyle().glyphs;
       const empty = { type: 'FeatureCollection', features: [] };
+      m.addSource('mask', { type: 'geojson', data: D.mask });
+      m.addLayer({ id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#f4f6f9', 'fill-opacity': 0.72 } });
       m.addSource('kota', { type: 'geojson', data: D.kota });
       m.addSource('kec', { type: 'geojson', data: D.kec });
       m.addLayer({ id: 'kec-fill', type: 'fill', source: 'kec', paint: { 'fill-color': ['case', ['==', ['get', 'id'], ''], '#e6261f', '#0a5cff'], 'fill-opacity': 0 } });
@@ -174,11 +194,11 @@ export default function App() {
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
     markers.current.forEach((x) => x.remove()); markers.current = [];
-    const mk = (el, ll, anchor) => markers.current.push(new maplibregl.Marker({ element: el, ...(anchor ? { anchor, offset: [-4, 0] } : {}) }).setLngLat(ll).addTo(m));
+    const mk = (el, ll, anchor) => markers.current.push(new maplibregl.Marker({ element: el, ...(anchor ? { anchor } : {}) }).setLngLat(ll).addTo(m));
     // kantor
     [['kantor', '#0a5cff', 'K'], ['pasangan', '#c48a00', 'P']].forEach(([k, c, l]) => {
       const o = p[k]; if (!o || (k === 'pasangan' && !p.adaP)) return;
-      const el = document.createElement('div'); el.className = 'opin'; el.style.background = c; el.innerHTML = `<i>${l}</i>`; el.title = o.n; mk(el, [o.lon, o.lat], 'bottom-left');
+      const el = document.createElement('div'); el.className = 'opin'; el.innerHTML = pinSvg(c, l); el.title = o.n; mk(el, [o.lon, o.lat], 'bottom');
     });
     // area: isi warna sesuai kecocokan
     const ok = new Set(step >= 3 ? cocok.slice(0, 10).map((r) => r.a.id) : []);
@@ -246,7 +266,7 @@ export default function App() {
   const go = useCallback((n) => { setStep(n); setMaxStep((m) => Math.max(m, n)); setPicking(null); setSheet(SHEET_FOR_STEP[n]); bodyEl.current?.scrollTo(0, 0); }, []);
   const canNext = step === 1 ? !!p.kantor && (!p.adaP || !!p.pasangan) : true;
   const drag = useRef(null);
-  const onDown = (e) => { if (!mobile() || e.target.closest('button:not(.grab)')) return; const el = e.currentTarget.parentElement; drag.current = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); };
+  const onDown = (e) => { if (!mobile() || e.target.closest('button:not(.grab)')) return; const el = e.currentTarget.parentElement; drag.current = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} };
   const onMove = (e) => { const d = drag.current; if (!d) return; const dy = d.y - e.clientY; if (Math.abs(dy) > 4) d.moved = true; if (d.moved) setDragH(Math.max(110, Math.min(d.h + dy, (stageEl.current?.clientHeight || innerHeight) - 8))); };
   const onUp = () => {
     const d = drag.current; drag.current = null; if (!d) return;
@@ -274,16 +294,21 @@ export default function App() {
     menit_hunikita: trip ? Math.round(trip.menit) : '', ...extra,
   });
   const send = async (rec) => { store.set('hk-antrian', [...(store.get('hk-antrian') || []), rec]); return flush(); };
+  const emailOk = !f.email.trim() || EMAIL.test(f.email.trim());
+  const kontak = () => (f.email.trim() && emailOk ? { email: f.email.trim() } : {});
   const ajukan = async () => {
+    if (!emailOk) { setAju({ ...aju, s: 'err', msg: 'Format email belum benar.' }); return; }
     const ref = aju.ref || 'HK-' + sesi.slice(0, 6).toUpperCase();
     setAju({ s: 'busy', ref, msg: '' });
-    const left = await send(record({ ref, diajukan: 'ya' }));
+    const left = await send(record({ ref, diajukan: 'ya', ...kontak() }));
     setAju({ s: 'ok', ref, msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : '' });
   };
   const kirimMasukan = async () => {
     if (!f.minat) { setFb({ s: 'err', msg: 'Pilih dulu tingkat minat (1–5).' }); return; }
+    if (!emailOk) { setFb({ s: 'err', msg: 'Format email belum benar.' }); return; }
+    const kh = f.khawatir.map((k) => (k === 'Lainnya' && f.khLain.trim() ? 'Lainnya: ' + f.khLain.trim() : k)).join('; ');
     setFb({ s: 'busy', msg: '' });
-    const left = await send(record({ inisial: f.nama, minat: f.minat, skema_pilihan: f.skema || rek?.k || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: f.khawatir.join('; '), komentar: f.kom, website: f.hp, ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
+    const left = await send(record({ inisial: f.nama, minat: f.minat, skema_pilihan: f.skema || rek?.k || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
     setFb({ s: 'ok', msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : 'Terima kasih, masukan Anda tersimpan.' });
   };
   const reset = () => { setP({ ...P0 }); setF(F0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
@@ -328,11 +353,11 @@ export default function App() {
         <div className="opts">{HUNIAN.map(([v, l]) => <button key={v} aria-pressed={p.hunian === v} onClick={() => up({ hunian: v, sewa: v === 'keluarga' ? 0 : p.sewa || 3.5, skema: null })}>{l}</button>)}</div></div>
       <div className="grid2">
         {p.hunian !== 'keluarga'
-          ? <Num id="sewa" label={p.hunian === 'kpr' ? 'Cicilan KPR per bulan' : 'Sewa/kontrak per bulan'} value={p.sewa} onChange={(v) => up({ sewa: v })} unit="jt" />
-          : <Num id="sewa" label="Kontribusi ke keluarga/bulan" value={p.sewa} onChange={(v) => up({ sewa: v })} unit="jt" />}
-        <Num id="tmp" label="Waktu ke kantor (sekali jalan)" value={p.tempuh} step={5} onChange={(v) => up({ tempuh: v })} unit="mnt" />
+          ? <Uang id="sewa" label={p.hunian === 'kpr' ? 'Cicilan KPR' : 'Sewa/kontrak'} value={p.sewa} onChange={(v) => up({ sewa: v || 0 })} />
+          : <Uang id="sewa" label="Kontribusi ke keluarga" value={p.sewa} onChange={(v) => up({ sewa: v || 0 })} />}
+        <Num id="tmp" label="Ke kantor (sekali jalan)" value={p.tempuh} step={5} onChange={(v) => up({ tempuh: v })} unit="mnt" />
       </div>
-      {p.hunian === 'kpr' && <><Num id="sl" label="Bila rumah lama disewakan, perkiraan sewanya" value={p.sewaLama} onChange={(v) => up({ sewaLama: v })} unit="jt/bln" />
+      {p.hunian === 'kpr' && <><Uang id="sl" label="Bila rumah lama disewakan, perkiraan sewanya" value={p.sewaLama} onChange={(v) => up({ sewaLama: v || 0 })} />
         <p className="note">Pemilik rumah tidak berhak atas skema kepemilikan bersubsidi (FLPP). HUNIKITA tetap bisa menawarkan <b>sewa terjangkau dekat kantor</b>; cicilan rumah lama ikut dihitung.</p></>}
       <div className="f"><span className="lab">Moda harian ke kantor</span><div className="seg">{[['transit', 'KRL/MRT/LRT'], ['motor', 'Motor'], ['mobil', 'Mobil']].map(([v, l]) => <button key={v} aria-pressed={p.moda === v} onClick={() => up({ moda: v })}>{l}</button>)}</div></div>
     </>;
@@ -454,7 +479,14 @@ export default function App() {
         <p className="note">Alur layanan ilustratif untuk prototipe.</p>
       </div>
 
-      {aju.s === 'ok' && <div className="okmsg">Minat Anda tercatat dengan nomor <b>{aju.ref}</b> (simulasi). Petugas akan menghubungi untuk verifikasi dokumen. {aju.msg}</div>}
+      <div className="card kontak"><h3>Agar bisa dihubungi kembali <span className="note">(opsional)</span></h3>
+        <label className="lab" htmlFor="em" style={{ fontWeight: 600, fontSize: 13.5 }}>Email</label>
+        <input id="em" type="email" inputMode="email" autoComplete="email" placeholder="nama@contoh.com" maxLength={120} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} aria-invalid={!emailOk} />
+        {!emailOk && <p className="errmsg" style={{ marginTop: 6, padding: 8 }}>Format email belum benar.</p>}
+        <p className="note">Dengan mengisi email, Anda setuju dihubungi tim HUNIKITA untuk keperluan penelitian ini. Email tidak dibagikan ke pihak lain.</p>
+      </div>
+      {aju.s === 'err' && <p className="errmsg">{aju.msg}</p>}
+      {aju.s === 'ok' && <div className="okmsg">Minat Anda tercatat dengan nomor <b>{aju.ref}</b> (simulasi). {f.email.trim() && emailOk ? `Kami akan menghubungi ${f.email.trim()} untuk verifikasi dokumen.` : 'Isi email di atas bila ingin dihubungi kembali.'} {aju.msg}</div>}
 
       <details className="card fbk" open={aju.s === 'ok'}>
         <summary><h3>Bantu kami menguji ide ini</h3><span className="note">opsional · ±30 detik</span></summary>
@@ -463,15 +495,16 @@ export default function App() {
           <div className="row note" style={{ justifyContent: 'space-between' }}><span>Sama sekali tidak</span><span>Sangat mau</span></div></div>
         <div className="f"><span className="lab">Skema yang paling Anda pilih</span><div className="chips">{[['A', 'A. Sewa'], ['B', 'B. Sewa-beli'], ['C', 'C. Milik subsidi'], ['-', 'Tidak ada']].map(([k, l]) => <button key={k} aria-pressed={(f.skema || rek?.k) === k} onClick={() => setF({ ...f, skema: k })}>{l}</button>)}</div></div>
         <div className="f"><span className="lab">Yang paling penting bagi Anda</span><div className="chips">{PRIO.map((k) => <button key={k} aria-pressed={f.prioritas === k} onClick={() => setF({ ...f, prioritas: k })}>{k}</button>)}</div></div>
-        <div className="f"><label className="lab" htmlFor="maks">Biaya hunian maksimal yang sanggup dibayar</label><div className="unit"><input id="maks" type="number" min="0" step="0.1" inputMode="decimal" value={f.maks} onChange={(e) => setF({ ...f, maks: e.target.value })} /><span>jt/bln</span></div></div>
-        <div className="f"><span className="lab">Kekhawatiran terbesar</span><div className="chips">{KH.map((k) => <button key={k} aria-pressed={f.khawatir.includes(k)} onClick={() => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })}>{k}</button>)}</div></div>
+        <Uang id="maks" label="Biaya hunian maksimal yang sanggup dibayar" value={f.maks} onChange={(v) => setF({ ...f, maks: v })} />
+        <div className="f"><span className="lab">Kekhawatiran terbesar</span><div className="chips">{KH.map((k) => <button key={k} aria-pressed={f.khawatir.includes(k)} onClick={() => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })}>{k}</button>)}</div>
+          {f.khawatir.includes('Lainnya') && <input type="text" aria-label="Kekhawatiran lainnya" placeholder="Tulis kekhawatiran Anda" maxLength={200} value={f.khLain} onChange={(e) => setF({ ...f, khLain: e.target.value })} style={{ marginTop: 8 }} />}</div>
         <div className="f"><label className="lab" htmlFor="kom">Komentar atau saran</label><textarea id="kom" maxLength={1000} value={f.kom} onChange={(e) => setF({ ...f, kom: e.target.value })} /></div>
         <div className="f"><label className="lab" htmlFor="nm">Inisial (opsional)</label><input id="nm" type="text" maxLength={20} autoComplete="off" value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} /></div>
         <div className="hp" aria-hidden="true"><input tabIndex={-1} value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} /></div>
         {fb.s === 'err' && <p className="errmsg">{fb.msg}</p>}
         {fb.s === 'ok' ? <div className="okmsg">{fb.msg}</div> : <button className="btn ghost wide" onClick={kirimMasukan} disabled={fb.s === 'busy'}>{fb.s === 'busy' ? 'Mengirim…' : 'Kirim masukan'}</button>}
       </details>
-      {(aju.s === 'ok' || fb.s === 'ok') && <button className="btn ghost wide" onClick={reset}>Mulai lagi untuk narasumber berikutnya</button>}
+      {(aju.s === 'ok' || fb.s === 'ok') && <div className="card"><button className="btn ghost wide" onClick={reset}>Mulai simulasi baru</button><p className="note">Mengosongkan semua isian di perangkat ini, misalnya untuk demo ke narasumber berikutnya. Data yang sudah terkirim tetap tersimpan.</p></div>}
       <p className="protonote">{PROTO}</p>
     </>;
     foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke area">←</button>

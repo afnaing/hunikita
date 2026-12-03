@@ -1,24 +1,45 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { ASUMSI } from '@/lib/asumsi';
+
+const GRUP = [
+  ['Harga & skema', 'red', ['hargaM2', 'hargaM2Pusat', 'hargaM2TimUta', 'diskon', 'sewaM2', 'ipl', 'dpC', 'bungaC', 'tenorC', 'marginB', 'tenorB', 'hargaTapak']],
+  ['Penghasilan & syarat', 'amber', ['mbrNikah', 'mbrLajang', 'batasProgram', 'rasio']],
+  ['Perjalanan & ongkos', 'blue', ['detour', 'vTransit', 'aksesHunian', 'aksesTransit', 'vMotor', 'vMobil', 'feederPinggiran', 'ongkosTransitTetap', 'ongkosTransitKm', 'ongkosFeederPinggiran', 'ongkosMotorKm', 'ongkosMobilKm', 'hariKerja']],
+];
+const fmt = (v, u) => {
+  if (/^Rp/.test(u) && v >= 1e6) return `Rp ${(v / 1e6).toLocaleString('id-ID')} jt${u.replace(/^Rp/, '')}`;
+  if (/^Rp/.test(u)) return `Rp ${v.toLocaleString('id-ID')}${u.replace(/^Rp/, '')}`;
+  if (u === 'Rp juta') return `Rp ${v.toLocaleString('id-ID')} jt`;
+  return `${v.toLocaleString('id-ID')}${/^[%×]/.test(u) ? '' : ' '}${u}`;
+};
+
 export default function Asumsi() {
   const [cfg, setCfg] = useState(null);
   useEffect(() => { fetch('/api/config').then((r) => r.json()).then(setCfg).catch(() => setCfg({ sumber: 'bawaan' })); }, []);
   const v = (k, d) => (cfg?.asumsi && cfg.asumsi[k] != null ? cfg.asumsi[k] : d);
+  const by = Object.fromEntries(ASUMSI.map((a) => [a[0], a]));
   return (
     <article className="doc">
       <h1>Asumsi & data</h1>
-      <p className="lead">Angka yang dipakai prototipe. Tim mengubahnya di Google Sheet (tab <b>Asumsi</b>); halaman ini memperbarui diri dalam ±1 menit.</p>
-      <p className="note">Sumber nilai saat ini: {cfg ? (cfg.sumber === 'sheet' ? 'Google Sheet' : 'nilai bawaan di kode (Sheet belum tersambung)') : 'memuat…'}</p>
-      <div className="scroll"><table className="tbl stack"><thead><tr><th>Asumsi</th><th>Nilai</th><th>Satuan</th><th>Sumber</th></tr></thead><tbody>
-        {ASUMSI.map(([k, l, u, d, s]) => <tr key={k}><td>{l}</td><td style={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{Number(v(k, d)).toLocaleString('id-ID')}</td><td>{u}</td><td>{s}</td></tr>)}
-      </tbody></table></div>
-      <h2>Sumber data</h2>
-      <ul>
+      <p className="lead">Angka yang dipakai prototipe. Tim mengubahnya di Google Sheet (tab <b>Asumsi</b>); halaman ini ikut berubah dalam ±1 menit.</p>
+      <p className="tapnote">Sumber nilai: <b>{cfg ? (cfg.sumber === 'sheet' ? 'Google Sheet' : 'nilai bawaan di kode') : 'memuat…'}</b> · ketuk kartu untuk melihat sumbernya.</p>
+      {GRUP.map(([g, c, keys]) => (
+        <section key={g}>
+          <h2 className="sec">{g}</h2>
+          <div className="tiles">
+            {keys.filter((k) => by[k]).map((k) => { const [, l, u, d, s] = by[k]; return (
+              <details key={k} className={'tile ' + c}><summary><small>{l}</small><b>{fmt(Number(v(k, d)), u)}</b></summary><p>{s}</p></details>
+            ); })}
+          </div>
+        </section>
+      ))}
+      <h2 className="sec">Sumber data</h2>
+      <ul className="srcs">
         <li>OpenStreetMap contributors (ODbL), ekstrak BBBike Jabodetabek, Desember 2026.</li>
-        <li>Batas harga rusun subsidi: Kepmen PKP No. 23/KPTS/M/2026. Batas penghasilan MBR: Permen PKP No. 5/2025. Batas harga rumah tapak subsidi Jabodetabek: BP Tapera.</li>
+        <li>Batas harga rusun subsidi: Kepmen PKP No. 23/KPTS/M/2026. Batas penghasilan MBR: Permen PKP No. 5/2025. Rumah tapak subsidi Jabodetabek: BP Tapera.</li>
         <li>Pasar perkantoran non-CBD Jakarta Selatan: CBRE Research Q1 2026.</li>
-        <li>Sewa apartemen pasar Jakarta Selatan (iklan 2026) sebagai pembanding tarif sewa HUNIKITA: ±Rp 75–200 ribu/m²/bulan.</li>
+        <li>Sewa apartemen pasar Jakarta Selatan (iklan 2026) sebagai pembanding tarif sewa: ±Rp 75–200 ribu/m²/bulan.</li>
       </ul>
     </article>
   );

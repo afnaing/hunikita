@@ -23,7 +23,11 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Harga unit per kota (Kepmen 23/2026); IPL dihitung (asumsi Rp 10 rb/m²).
 - UI HP: header 48 px + badge PROTOTYPE + menu samping (☰); banner lengkap di menu samping, langkah 1, dan Solusi (strip kuning tetap di desktop & halaman dokumen); lembar bawah bisa ditarik (intip/separuh/penuh); legenda peta dilipat.
 - Hipotesis yang diuji: penerimaan gedung alih fungsi (minat ≥4), harga yang sanggup dibayar, kedekatan vs luas unit, minat milik vs sewa, minat pemilik KPR jauh terhadap sewa dekat kantor.
-- Banner wajib: "PROTOTYPE - bukan layanan resmi. Gedung kandidat bersifat ilustratif; status hunian gedung tidak diketahui."
+- Banner (diperbarui 4 Des): "PROTOTYPE - bukan layanan resmi." + tautan Ketentuan (/kebijakan#ketentuan) & Bantuan (/kebijakan#bantuan).
+- Logo: `logo.jpg` di root → `public/logo.webp`, `app/icon.png`, `app/apple-icon.png`.
+- Peta: area luar DKI dipudarkan (`public/data/mask.geojson`), maxBounds Jabodetabek. `/api/config` di-cache 60 dtk (ISR) dan tidak menahan peta.
+- Solusi: email opsional untuk dihubungi kembali; input uang berformat Rupiah (disimpan dalam juta); kekhawatiran "Lainnya" bisa diisi.
+- Halaman /kebijakan & /asumsi berbasis kartu yang dibuka saat diketuk.
 
 ## Arsitektur
 - Next.js 15 (App Router, JS) di Vercel; repo `github.com/afnaing/hunikita`.
@@ -53,8 +57,7 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - [x] Apps Script terpasang, token cocok; Sheet tab Asumsi & Kandidat terisi.
 - [x] GitHub `afnaing/hunikita` (main); Vercel `hunikita-topaz.vercel.app` (vercel.json memaksa framework nextjs; Next 15.5.29 karena CVE-2025-66478).
 - [x] Redesain v2: alur 4 langkah berbasis area + Solusi, profil anak & status hunian, UI HP ringkas.
-- [ ] Tempel ulang `Code.gs` v2, jalankan `setup()`, deploy versi baru; kosongkan tab Tanggapan (berisi data uji).
-- [ ] Uji kirim dari produksi (HP) setelah Code.gs v2.
+- [x] Code.gs v2 terpasang; kirim dari produksi masuk ke tab Tanggapan.
 - [ ] Kurasi kandidat (BUMN Antam/PLN berlabel pemerintah; Manggala Wanabakti = KLHK berlabel swasta; Gedoeng BNI kemungkinan cagar budaya).
 - [ ] Opsional: layer BIG seluruh DKI; lapisan lahan kosong.
 

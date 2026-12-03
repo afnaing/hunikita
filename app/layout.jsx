@@ -14,12 +14,12 @@ export default function RootLayout({ children }) {
       <body>
         <header className="top">
           <Link className="logo" href="/">
-            <svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><path d="M3 24h9l6-12h13" fill="none" stroke="#e6261f" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="24" r="4.5" fill="#fff" stroke="#121418" strokeWidth="2.5" /><rect x="24" y="6" width="9" height="9" rx="2" fill="#121418" /></svg>
+            <img src="/logo.webp" width="34" height="34" alt="" />
             <span>HUNIKITA <small>Hunian Dekat Kerja</small></span>
           </Link>
           <Nav />
         </header>
-        <div className="proto">PROTOTYPE - bukan layanan resmi. Gedung kandidat bersifat ilustratif; status hunian gedung tidak diketahui.</div>
+        <div className="proto"><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#ketentuan">Ketentuan</Link> · <Link href="/kebijakan#bantuan">Bantuan</Link></div>
         {children}
       </body>
     </html>
