@@ -9,10 +9,18 @@ export default function Kebijakan() {
       <h2>Tujuan prototipe</h2>
       <p className="goal">HUNIKITA adalah prototipe layanan dari program pemerintah yang menyediakan hunian vertikal terjangkau dekat tempat kerja, dengan memanfaatkan gedung dan lahan yang kurang termanfaatkan di Jakarta. Prototipe ini memperlihatkan bagaimana pekerja berpenghasilan menengah di Jakarta Selatan mengakses program tersebut — dari cek kelayakan hingga memilih hunian — sekaligus menguji apakah solusi ini <b>diinginkan</b> pekerja, <b>layak dijalankan</b> pemerintah berdasarkan regulasi yang berlaku, dan <b>terjangkau</b> secara finansial.</p>
       <div className="scroll"><table className="tbl stack"><thead><tr><th>Kacamata</th><th>Pertanyaan</th><th>Dijawab oleh</th></tr></thead><tbody>
-        <tr><td><b>Desirability</b></td><td>Apakah pekerja mau?</td><td>Demo ke narasumber: minat, skema pilihan, harga maksimal, prioritas, kekhawatiran</td></tr>
-        <tr><td><b>Feasibility</b></td><td>Bisakah pemerintah menjalankannya?</td><td>Gedung kandidat, kapasitas unit, dasar regulasi</td></tr>
-        <tr><td><b>Viability</b></td><td>Apakah angkanya masuk akal?</td><td>Skema A/B/C ≤ 30% penghasilan, dibandingkan kondisi sekarang dan rumah subsidi pinggiran</td></tr>
+        <tr><td><b>Desirability</b></td><td>Apakah pekerja mau?</td><td>Narasumber menjalani layanan sampai mendapat rencana hunian, lalu memutuskan apakah mengajukan minat; masukan opsional: minat tinggal di gedung alih fungsi, skema, harga maksimal, prioritas, kekhawatiran</td></tr>
+        <tr><td><b>Feasibility</b></td><td>Bisakah pemerintah menjalankannya?</td><td>Potensi pasokan per area, gedung contoh, kapasitas unit, dasar regulasi</td></tr>
+        <tr><td><b>Viability</b></td><td>Apakah angkanya masuk akal?</td><td>Biaya skema A/B/C termasuk IPL ≤ 30% penghasilan, dibandingkan kondisi sekarang dan rumah subsidi pinggiran</td></tr>
       </tbody></table></div>
+
+      <h2>Cara pekerja memakai HUNIKITA</h2>
+      <div className="flow">
+        <div><b>1. Kantor</b>Cari atau ketuk lokasi kantor (dan kantor pasangan bila ada).</div>
+        <div><b>2. Profil</b>Status, anak dan jenjangnya (termasuk batita/balita), penghasilan, tempat tinggal sekarang (sewa, KPR, atau keluarga), waktu tempuh, moda.</div>
+        <div><b>3. Area</b>Kecamatan di DKI diurutkan berdasarkan waktu tempuh, stasiun, fasilitas sesuai anak, dan potensi pasokan. Gedung contoh hanya opsi.</div>
+        <div><b>4. Solusi</b>Rencana pribadi: skema yang memenuhi syarat, biaya per bulan, waktu tempuh, perbandingan, dokumen, dan alur pendaftaran. Lalu ajukan minat.</div>
+      </div>
 
       <h2>Empathize → Define → Ideate</h2>
       <p><b>Masalah utama:</b> harga rumah di sekitar Jakarta Selatan tidak sejalan dengan kemampuan finansial pekerjanya.</p>
@@ -56,14 +64,15 @@ export default function Kebijakan() {
 
       <h2>Tiga skema</h2>
       <div className="scroll"><table className="tbl stack"><thead><tr><th>Skema</th><th>Untuk siapa</th><th>Mekanisme</th></tr></thead><tbody>
-        <tr><td><b>A. Sewa terjangkau</b></td><td>Penghasilan sampai batas program</td><td>Sewa jangka panjang, tarif per m² dipatok di bawah pasar</td></tr>
-        <tr><td><b>B. Sewa-beli</b></td><td>Termasuk missing middle di atas batas MBR</td><td>Tanpa uang muka; cicilan sewa, unit menjadi milik di akhir tenor</td></tr>
-        <tr><td><b>C. Milik bersubsidi</b></td><td>MBR sesuai Permen PKP 5/2025</td><td>KPR FLPP rusun subsidi; harga di bawah batas Kepmen karena tanpa biaya lahan</td></tr>
+        <tr><td><b>A. Sewa terjangkau</b></td><td>Penghasilan sampai batas program, termasuk yang sudah punya rumah jauh dari kantor</td><td>Sewa jangka panjang, tarif per m² dipatok di bawah pasar</td></tr>
+        <tr><td><b>B. Sewa-beli</b></td><td>Belum punya rumah, termasuk missing middle di atas batas MBR</td><td>Tanpa uang muka; cicilan sewa, unit menjadi milik di akhir tenor</td></tr>
+        <tr><td><b>C. Milik bersubsidi</b></td><td>MBR sesuai Permen PKP 5/2025 yang belum punya rumah</td><td>KPR FLPP rusun subsidi; harga di bawah batas Kepmen karena tanpa biaya lahan</td></tr>
       </tbody></table></div>
 
       <h2>Data, metode, dan keterbatasan</h2>
       <ul>
         <li>Gedung, stasiun, halte, sekolah, fasilitas kesehatan, dan batas wilayah: OpenStreetMap (diunduh Desember 2026). Basemap: OpenFreeMap. Pencarian lokasi: daftar tempat OSM + Photon.</li>
+        <li>Area = kecamatan DKI (42). Waktu tempuh dihitung dari stasiun terbaik di area (moda KRL/MRT/LRT) atau titik tengah area (motor/mobil). Potensi unit = jumlah kapasitas gedung terpetakan di area tersebut. Harga unit mengikuti batas harga rusun subsidi per kota.</li>
         <li>Kandidat gedung disaring otomatis: gedung pemerintah atau kantor swasta, di luar kawasan premium (SCBD, Mega Kuningan, Sudirman–Thamrin, ring Monas), ≤ 1 km dari stasiun, tapak ≥ 500 m² atau ≥ 4 lantai; lalu dipilih tim. <b>Okupansi per gedung tidak tersedia secara terbuka</b> — kandidat bersifat ilustratif, bukan rencana resmi.</li>
         <li>Kapasitas unit: luas lantai × 50% bagian yang dialihfungsikan × 65% efisiensi ÷ 30 m². Kompleks besar: luas tapak × 40% × 4 lantai. Jumlah lantai yang kosong di OSM diasumsikan 4.</li>
         <li>Waktu tempuh dan ongkos: jarak garis lurus × faktor belok ÷ kecepatan rata-rata moda. Bukan rute jalan sebenarnya.</li>

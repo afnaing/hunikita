@@ -17,9 +17,12 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - **Cakupan (disepakati):** tempat kerja = Jakarta Selatan; lokasi hunian = seluruh DKI (diukur dari waktu tempuh).
 
 ## Keputusan desain
-- Alur 5 langkah: **Kantor** (cari lokasi / ketuk peta, opsional kantor pasangan) → **Profil** (status, anak + jenjang, penghasilan, sewa & waktu tempuh sekarang, moda) → **Pilihan** (skema A/B/C, tipe unit, slider waktu tempuh maks, daftar gedung berskor) → **Banding** (Sekarang vs HUNIKITA vs rumah subsidi pinggiran + konsep alih fungsi + fasilitas sekitar) → **Pendapat** (minat 1–5, skema pilihan, prioritas, biaya maks, kekhawatiran, komentar).
-- Skema: **A** sewa terjangkau, **B** sewa-beli (untuk *missing middle* di atas batas MBR), **C** milik bersubsidi (KPR FLPP rusun).
-- Hipotesis yang diuji: penerimaan gedung alih fungsi (minat ≥4), harga yang sanggup dibayar, kedekatan vs luas unit, minat milik vs sewa.
+- **Arah (4 Des 2026):** prototipe memberi **solusi** ke pengguna; pendapat hanya pelengkap opsional di akhir.
+- Alur 4 langkah: **Kantor** (cari / ketuk peta, opsional kantor pasangan) → **Profil** (status, anak: batita/balita/SD/SMP/SMA, penghasilan, tempat tinggal sekarang: sewa | KPR | keluarga, biaya, waktu tempuh, moda; KPR: opsi sewa rumah lama) → **Area** (peringkat 42 kecamatan DKI, slider waktu tempuh maks; gedung contoh hanya opsi di dalam area) → **Solusi** (kartu rencana: skema rekomendasi, biaya incl. IPL, waktu, hemat jam; pilih tipe & skema; syarat ✓/✕; tabel Sekarang vs HUNIKITA vs pinggiran; gedung contoh atau info area; alur akses & dokumen; tombol "Ajukan minat (simulasi)" → nomor HK-xxxx; "Bantu kami menguji" opsional).
+- Skema: **A** sewa terjangkau (juga untuk pemilik rumah jauh), **B** sewa-beli (missing middle, belum punya rumah), **C** milik bersubsidi FLPP (MBR, belum punya rumah). Pemilik KPR → hanya A; cicilan rumah lama ikut dihitung (dikurangi sewa rumah lama bila disewakan).
+- Harga unit per kota (Kepmen 23/2026); IPL dihitung (asumsi Rp 10 rb/m²).
+- UI HP: header 48 px + badge PROTOTYPE + menu samping (☰); banner lengkap di menu samping, langkah 1, dan Solusi (strip kuning tetap di desktop & halaman dokumen); lembar bawah bisa ditarik (intip/separuh/penuh); legenda peta dilipat.
+- Hipotesis yang diuji: penerimaan gedung alih fungsi (minat ≥4), harga yang sanggup dibayar, kedekatan vs luas unit, minat milik vs sewa, minat pemilik KPR jauh terhadap sewa dekat kantor.
 - Banner wajib: "PROTOTYPE - bukan layanan resmi. Gedung kandidat bersifat ilustratif; status hunian gedung tidak diketahui."
 
 ## Arsitektur
@@ -27,12 +30,13 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Peta: `maplibre-gl` + basemap OpenFreeMap (`tiles.openfreemap.org/styles/positron`), fallback latar polos bila gagal.
 - Pencarian: `public/data/tempat.json` (gazetteer OSM) + Photon (`photon.komoot.io`).
 - Backend: **Google Apps Script + Google Sheet** (Supabase sengaja TIDAK dipakai). Browser → `/api/tanggapan` & `/api/config` (Next route) → Apps Script. Env: `APPS_SCRIPT_URL`, `APPS_SCRIPT_TOKEN` (jangan di-commit).
-- Sheet tab: `Tanggapan` (jawaban), `Asumsi` (kunci/nilai, menimpa `lib/asumsi.js`), `Kandidat` (kolom `id`, `tampil` ya/tidak, `nama_tampil`, `catatan`). Kode: `apps-script/Code.gs`, panduan: `apps-script/PANDUAN.md`, isi awal: `apps-script/kandidat.csv`.
+- Sheet tab: `Tanggapan` (satu baris per sesi, kunci `id_klien`, upsert; kolom baru otomatis), `Asumsi` (kunci/nilai, menimpa `lib/asumsi.js`), `Kandidat` (kolom `id`, `tampil` ya/tidak, `nama_tampil`, `catatan`). Kode: `apps-script/Code.gs`, panduan: `apps-script/PANDUAN.md`, isi awal: `apps-script/kandidat.csv`.
 
 ## File penting
-- `components/App.jsx` — seluruh alur + peta. `lib/calc.js` — skema, waktu tempuh, ongkos, skor, pembanding. `lib/asumsi.js` — nilai awal asumsi & daftar pinggiran.
+- `components/App.jsx` — seluruh alur + peta + lembar bawah. `components/Nav.jsx` — menu & menu samping. `lib/calc.js` — skema, waktu tempuh (gedung & area), ongkos, skor, pembanding. `lib/asumsi.js` — nilai awal asumsi & daftar pinggiran.
 - `app/kebijakan/page.jsx` — goal, D-F-V, celah kebijakan, dasar regulasi, alur layanan, metode. `app/asumsi/page.jsx`.
 - `pipeline/` — `extract.py` (PBF → pickle), `load.py`, `build_data.py` (→ `public/data/*.json`, `pipeline/out/kandidat_untuk_sheet.csv`).
+  `build_area.mjs` (→ `public/data/area.json`, ringkasan per kecamatan; jalankan `node pipeline/build_area.mjs` setelah build_data).
   Jalankan: `python pipeline/extract.py jabodetabek.osm.pbf raw.pkl && python pipeline/load.py raw.pkl G.pkl && python pipeline/build_data.py G.pkl [administrasi_BIG.gpkg]`.
   Input PBF: BBBike, kotak 106.36,-6.69 – 107.69,-5.88 (±208 MB, tidak di-commit). Layer BIG saat ini hanya Jakarta Selatan (65 kelurahan); kota lain memakai batas OSM.
 
@@ -44,15 +48,15 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Regulasi alih fungsi: PP 27/2014 jo. PP 28/2020 & PMK 115/PMK.06/2020 (pemanfaatan BMN: sewa, pinjam pakai, KSP, BGS/BSG, KSPI); PP 16/2021 (perubahan fungsi → PBG perubahan + SLF); Perpres 38/2015 (KPBU); Pergub DKI 31/2022 (RDTR); UU 1/2011; UU 20/2011.
 - Temuan penting: dengan FLPP, cicilan rusun subsidi tipe 36 di bawah 30% penghasilan sasaran → hambatannya **pasokan/lahan**, bukan pembiayaan. Ini argumen utama untuk peran pemerintah.
 
-## Status (3 Des 2026, 16:00 WIB)
-- [x] Data GIS DKI + Bodetabek diolah; 338 kandidat gedung, 39 tampil (16 Jaksel pilihan tim + otomatis kota lain).
-- [x] App Next.js lengkap; build sukses; alur diuji di Playwright (desktop & HP) dengan mock Apps Script.
-- [ ] Push ke GitHub (belum — akses GitHub sesi sebelumnya tidak tersambung).
-- [ ] Pasang `Code.gs`, Script Property `TOKEN`, jalankan `setup()`, impor `kandidat.csv`, deploy ulang Web App.
-- [ ] Vercel: import repo, isi env, deploy. Verifikasi basemap OpenFreeMap & pencarian Photon (belum bisa diuji di sandbox).
-- [ ] Kurasi kandidat di luar Jaksel lewat tab Kandidat (beberapa pilihan otomatis kurang pas).
-- [ ] Opsional: layer BIG seluruh DKI untuk batas kecamatan/kelurahan kota lain.
-- [ ] Opsional: lapisan lahan kosong (digitasi manual QGIS) — saat ini dikeluarkan.
+## Status (4 Des 2026)
+- [x] Data GIS DKI + Bodetabek diolah; 338 kandidat gedung, 39 tampil; area.json 42 kecamatan.
+- [x] Apps Script terpasang, token cocok; Sheet tab Asumsi & Kandidat terisi.
+- [x] GitHub `afnaing/hunikita` (main); Vercel `hunikita-topaz.vercel.app` (vercel.json memaksa framework nextjs; Next 15.5.29 karena CVE-2025-66478).
+- [x] Redesain v2: alur 4 langkah berbasis area + Solusi, profil anak & status hunian, UI HP ringkas.
+- [ ] Tempel ulang `Code.gs` v2, jalankan `setup()`, deploy versi baru; kosongkan tab Tanggapan (berisi data uji).
+- [ ] Uji kirim dari produksi (HP) setelah Code.gs v2.
+- [ ] Kurasi kandidat (BUMN Antam/PLN berlabel pemerintah; Manggala Wanabakti = KLHK berlabel swasta; Gedoeng BNI kemungkinan cagar budaya).
+- [ ] Opsional: layer BIG seluruh DKI; lapisan lahan kosong.
 
 ## Hal yang perlu diingat
 - Okupansi per gedung tidak tersedia terbuka → semua kandidat berlabel ilustratif; jangan klaim gedung kosong.

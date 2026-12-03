@@ -6,7 +6,7 @@ import Nav from '@/components/Nav';
 
 
 export const metadata = { title: 'HUNIKITA – Hunian Dekat Kerja', description: 'Prototipe layanan hunian terjangkau dekat tempat kerja di Jakarta' };
-export const viewport = { width: 'device-width', initialScale: 1 };
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#ffffff' };
 
 export default function RootLayout({ children }) {
   return (

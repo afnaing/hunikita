@@ -5,7 +5,7 @@
 3. **Pasang token rahasia**: di editor Apps Script → ⚙️ Project Settings → *Script Properties* → Add property  
    - Property: `TOKEN`  
    - Value: token yang sama dengan `APPS_SCRIPT_TOKEN` di Vercel.
-4. **Jalankan `setup`**: pilih fungsi `setup` di toolbar → Run → izinkan akses. Ini membuat tab `Tanggapan`, `Asumsi` (sudah terisi), dan `Kandidat`.
+4. **Jalankan `setup`**: pilih fungsi `setup` di toolbar → Run → izinkan akses. Ini membuat tab `Tanggapan`, `Asumsi` (sudah terisi), dan `Kandidat`. Aman dijalankan ulang: hanya menambah tab/baris asumsi yang belum ada, nilai yang sudah diubah tim tidak ditimpa.
 5. **Isi tab Kandidat**: buka tab `Kandidat` → File → Import → Upload `kandidat.csv` → *Replace current sheet*.  
    Kolom `tampil` = `ya`/`tidak` menentukan gedung yang muncul. Kolom `nama_tampil` dan `catatan` boleh diedit.
 6. **Deploy ulang**: Deploy → Manage deployments → ✏️ Edit → Version: *New version* → Deploy.  
@@ -15,4 +15,10 @@
 ## Catatan
 - Mengubah angka di tab `Asumsi` (kolom `nilai`) langsung dipakai web dalam ±1 menit, tanpa deploy ulang.
 - Jangan ubah kolom `kunci` di tab Asumsi dan kolom `id` di tab Kandidat.
-- Jawaban narasumber masuk ke tab `Tanggapan`, satu baris per jawaban.
+- Tab `Tanggapan`: satu baris per sesi narasumber (kunci `id_klien`). "Ajukan minat" dan "Kirim masukan" dari sesi yang sama memperbarui baris itu. Kolom baru ditambahkan otomatis di kanan.
+- Bila tab `Tanggapan` berisi data uji saja, boleh dikosongkan seluruhnya (termasuk baris judul); kiriman berikutnya membuat judul kolom yang rapi.
+
+## Memperbarui Code.gs (versi baru)
+1. Tempel ulang seluruh `Code.gs`, simpan.
+2. Jalankan `setup` sekali (menambah asumsi baru: harga per kota, IPL, akses ke stasiun).
+3. Deploy → Manage deployments → ✏️ Edit → Version: *New version* → Deploy.
