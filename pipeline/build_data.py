@@ -20,6 +20,18 @@ dki2=gpd.GeoSeries([dkiU.buffer(2000)],crs=32748).to_crs(4326).iloc[0]
 kec=a[(a.lvl=='6')].copy(); kec=kec[kec.representative_point().within(dki)]
 kel=a[(a.lvl=='7')].copy(); kel=kel[kel.representative_point().within(dki)]
 kec['kota']=[next((k.name for k in kota.itertuples() if k.geometry.contains(p)),'') for p in kec.representative_point()]
+# Opsional: layer BIG kelurahan (argumen ke-2, .gpkg) menggantikan batas OSM untuk wilayah yang dicakupnya
+if len(sys.argv)>2:
+    from shapely import force_2d
+    big=gpd.read_file(sys.argv[2]).to_crs(4326); big['geometry']=big.geometry.map(force_2d)
+    big['kota']=big.WADMKK.str.replace('Kota Administrasi ','',regex=False)
+    bkel=big.rename(columns={'WADMKD':'name'})[['name','geometry']]
+    bkec=big.dissolve('WADMKC').reset_index().rename(columns={'WADMKC':'name'})[['name','kota','geometry']]
+    cov=unary_union(big.geometry)
+    kec=pd.concat([kec[~kec.representative_point().within(cov)][['name','kota','geometry']],bkec],ignore_index=True)
+    kel=pd.concat([kel[~kel.representative_point().within(cov)][['name','geometry']],bkel],ignore_index=True)
+    kec=gpd.GeoDataFrame(kec,crs=4326); kel=gpd.GeoDataFrame(kel,crs=4326)
+    print('BIG dipakai untuk',big.kota.unique().tolist())
 def simp(df,tol): d=df.copy(); d['geometry']=U(d).simplify(tol).to_crs(4326); return d
 geo=lambda df,cols:json.loads(df[cols+['geometry']].to_json(drop_id=True))
 k2=simp(kec,30); k2['geometry']=k2.geometry.map(lambda g:g)
