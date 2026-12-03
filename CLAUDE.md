@@ -28,6 +28,9 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Peta: area luar DKI dipudarkan (`public/data/mask.geojson`), maxBounds Jabodetabek. `/api/config` di-cache 60 dtk (ISR) dan tidak menahan peta.
 - Solusi: email opsional untuk dihubungi kembali; input uang berformat Rupiah (disimpan dalam juta); kekhawatiran "Lainnya" bisa diisi.
 - Halaman /kebijakan & /asumsi berbasis kartu yang dibuka saat diketuk.
+- **v3 (4 Des):** tema warna dari logo (`--brand` teal #0b7a7d, `--brand-2` navy #0e5a88, `--leaf` #4cb848); tiap langkah tanpa teks penjelasan, cukup tombol **?** bulat → popup (komponen `Info`/`Modal`, portal ke body); langkah 1–2 ringkas (input 38 px, h2 17 px, chip cepat geser horizontal); moda "Transum" (KRL/MRT/LRT/TransJakarta, nilai tetap `transit`).
+- "Ajukan minat (simulasi)" membuka popup ringkasan + email opsional → nomor HK-xxxx → form "Bantu kami menguji ide ini" (opsional, "Nanti saja"). Form masukan tidak lagi ada di langkah 4.
+- Legenda peta: MRT/KRL/LRT/Gedung contoh/Halte bisa dinyalakan-dimatikan (state `lay`).
 
 ## Arsitektur
 - Next.js 15 (App Router, JS) di Vercel; repo `github.com/afnaing/hunikita`.
