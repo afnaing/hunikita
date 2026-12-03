@@ -327,7 +327,8 @@ export default function App() {
     setAju({ s: 'ok', ref, msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : '' });
   };
   const kirimMasukan = async () => {
-    if (!f.minat) { setFb({ s: 'err', msg: 'Pilih dulu tingkat minat (1–5).' }); return; }
+    const kurang = [!f.minat && 'tingkat minat', !f.prioritas && 'hal paling penting', !f.maks && 'biaya maksimal', !f.khawatir.length && 'kekhawatiran', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya'].filter(Boolean);
+    if (kurang.length) { setFb({ s: 'err', msg: 'Lengkapi dulu: ' + kurang.join(', ') + '.' }); return; }
     if (!emailOk) { setFb({ s: 'err', msg: 'Format email belum benar.' }); return; }
     const kh = f.khawatir.map((k) => (k === 'Lainnya' && f.khLain.trim() ? 'Lainnya: ' + f.khLain.trim() : k)).join('; ');
     setFb({ s: 'busy', msg: '' });
@@ -520,11 +521,11 @@ export default function App() {
       </div>
 
       {aju.s === 'ok' && <div className="okmsg">Minat tercatat dengan nomor <b>{aju.ref}</b> (simulasi).{' '}
-        <button className="lnk" onClick={() => setAjuOpen(true)}>{fb.s === 'ok' ? 'Lihat' : 'Beri masukan'}</button> · <button className="lnk" onClick={reset}>Mulai simulasi baru</button></div>}
+        {fb.s === 'ok' ? <button className="lnk" onClick={reset}>Mulai simulasi baru</button> : <button className="lnk" onClick={() => setAjuOpen(true)}>Lengkapi masukan</button>}</div>}
       <p className="protonote">{PROTO}</p>
     </>;
     foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke area">←</button>
-      {aju.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Tercatat · {aju.ref}</button>
+      {aju.s === 'ok' ? (fb.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Selesai · {aju.ref}</button> : <button className="btn" onClick={() => setAjuOpen(true)}>Lengkapi masukan →</button>)
         : <button className="btn" onClick={() => setAjuOpen(true)} disabled={!rek}>Ajukan minat (simulasi)</button>}</>;
     const hkx = rek ? biayaHunikita(p, rek) : null;
     popup = ajuOpen && rek && <Modal title={aju.s === 'ok' ? 'Pengajuan tercatat' : 'Ajukan minat (simulasi)'} onClose={() => setAjuOpen(false)}>
@@ -548,20 +549,21 @@ export default function App() {
           <button className="btn wide" onClick={reset}>Mulai simulasi baru</button>
           <button className="btn ghost wide" onClick={() => setAjuOpen(false)}>Tutup</button>
         </> : <div className="fbk">
-          <h4>Bantu kami menguji ide ini <span className="mut">· opsional, ±30 detik</span></h4>
-          <div className="f"><span className="lab">Seberapa mau Anda tinggal di gedung kantor yang dialihfungsikan menjadi hunian?</span>
+          <h4>Bantu kami menguji ide ini <span className="mut">· ±30 detik</span></h4>
+          <div className="f"><span className="lab">Seberapa mau Anda tinggal di gedung kantor yang dialihfungsikan menjadi hunian? *</span>
             <div className="likert">{[1, 2, 3, 4, 5].map((i) => <button key={i} aria-pressed={f.minat === i} onClick={() => setF({ ...f, minat: i })}>{i}</button>)}</div>
             <div className="row note" style={{ justifyContent: 'space-between' }}><span>Sama sekali tidak</span><span>Sangat mau</span></div></div>
           <div className="f"><span className="lab">Skema yang paling Anda pilih</span><div className="chips">{[['A', 'A. Sewa'], ['B', 'B. Sewa-beli'], ['C', 'C. Milik subsidi'], ['-', 'Tidak ada']].map(([k, l]) => <button key={k} aria-pressed={(f.skema || rek?.k) === k} onClick={() => setF({ ...f, skema: k })}>{l}</button>)}</div></div>
-          <div className="f"><span className="lab">Yang paling penting bagi Anda</span><div className="chips">{PRIO.map((k) => <button key={k} aria-pressed={f.prioritas === k} onClick={() => setF({ ...f, prioritas: k })}>{k}</button>)}</div></div>
-          <Uang id="maks" label="Biaya hunian maksimal yang sanggup dibayar" value={f.maks} onChange={(v) => setF({ ...f, maks: v })} />
-          <div className="f"><span className="lab">Kekhawatiran terbesar</span><div className="chips">{KH.map((k) => <button key={k} aria-pressed={f.khawatir.includes(k)} onClick={() => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })}>{k}</button>)}</div>
+          <div className="f"><span className="lab">Yang paling penting bagi Anda *</span><div className="chips">{PRIO.map((k) => <button key={k} aria-pressed={f.prioritas === k} onClick={() => setF({ ...f, prioritas: k })}>{k}</button>)}</div></div>
+          <Uang id="maks" label="Biaya hunian maksimal yang sanggup dibayar *" value={f.maks} onChange={(v) => setF({ ...f, maks: v })} />
+          <div className="f"><span className="lab">Kekhawatiran terbesar * <span className="mut">(boleh lebih dari satu)</span></span><div className="chips">{KH.map((k) => <button key={k} aria-pressed={f.khawatir.includes(k)} onClick={() => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })}>{k}</button>)}</div>
             {f.khawatir.includes('Lainnya') && <input type="text" aria-label="Kekhawatiran lainnya" placeholder="Tulis kekhawatiran Anda" maxLength={200} value={f.khLain} onChange={(e) => setF({ ...f, khLain: e.target.value })} style={{ marginTop: 8 }} />}</div>
           <div className="f"><label className="lab" htmlFor="kom">Komentar atau saran</label><textarea id="kom" maxLength={1000} value={f.kom} onChange={(e) => setF({ ...f, kom: e.target.value })} /></div>
           <div className="f"><label className="lab" htmlFor="nm">Inisial <span className="mut">(opsional)</span></label><input id="nm" type="text" maxLength={20} autoComplete="off" value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} /></div>
           <div className="hp" aria-hidden="true"><input tabIndex={-1} value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} /></div>
           {fb.s === 'err' && <p className="errmsg">{fb.msg}</p>}
-          <div className="row mfoot"><button className="btn ghost" onClick={() => setAjuOpen(false)}>Nanti saja</button><button className="btn" onClick={kirimMasukan} disabled={fb.s === 'busy'}>{fb.s === 'busy' ? 'Mengirim…' : 'Kirim masukan'}</button></div>
+          <p className="note">Bertanda * wajib diisi.</p>
+          <div className="row mfoot"><button className="btn" onClick={kirimMasukan} disabled={fb.s === 'busy'}>{fb.s === 'busy' ? 'Mengirim…' : 'Kirim masukan'}</button></div>
         </div>}
       </>}
     </Modal>;
