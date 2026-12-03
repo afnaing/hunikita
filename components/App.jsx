@@ -147,8 +147,8 @@ export default function App() {
   const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [sub, setSub] = useState(0); const [pk, setPk] = useState(null);
   const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const areaRef = useRef(null);
   useEffect(() => { const q = matchMedia('(max-width:760px)'); const f = () => setIsMob(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
-  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : 'cards';
-  const [c4, setC4] = useState(0); const dockEl = useRef(); const dockT = useRef();
+  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : 'sheet';
+  const [sec4, setSec4] = useState(null);
   const [legend, setLegend] = useState(false);
   const [lay, setLay] = useState(LAY0);
   const [ajuOpen, setAjuOpen] = useState(false);
@@ -285,7 +285,7 @@ export default function App() {
   const padding = () => {
     if (!mobile()) return { top: 60, bottom: 60, left: 480, right: 60 };
     if (mode === 'map') return { top: 70, bottom: (document.querySelector('.carousel')?.offsetHeight || 190) + 12, left: 30, right: 30 };
-    if (mode === 'cards') return { top: 40, bottom: Math.min((document.querySelector('.dock')?.offsetHeight || 300) + 12, (stageEl.current?.clientHeight || innerHeight) - 120), left: 30, right: 30 };
+    if (mode === 'sheet') return { top: 40, bottom: Math.min((document.querySelector('.panel')?.offsetHeight || 300) + 12, (stageEl.current?.clientHeight || innerHeight) - 120), left: 30, right: 30 };
     return { top: 30, bottom: 30, left: 30, right: 30 };
   };
   useEffect(() => {
@@ -304,7 +304,7 @@ export default function App() {
   }, [step, p.area, p.pick, p.kantor, p.pasangan, p.adaP, tick, p.maxMenit, mode, picking]);
 
   /* ---------- nav & lembar bawah ---------- */
-  const go = useCallback((n, sb = 0) => { setStep(n); setSub(sb); setC4(0); setMaxStep((m) => Math.max(m, n)); setPicking(null); bodyEl.current?.scrollTo(0, 0); }, []);
+  const go = useCallback((n, sb = 0) => { setStep(n); setSub(sb); setSec4(null); setMaxStep((m) => Math.max(m, n)); setPicking(null); bodyEl.current?.scrollTo(0, 0); }, []);
   const canNext = step === 1 ? !!p.kantor && (!p.adaP || !!p.pasangan) : true;
   useEffect(() => { bodyEl.current?.scrollTo(0, 0); }, [sub]);
   // langkah 3: area terbaik langsung terpilih agar peta & contoh gedung langsung tampil
@@ -349,18 +349,6 @@ export default function App() {
   };
   // HP: langkah 1 = peta pemilih
   useEffect(() => { if (isMob && step === 1 && !picking) startPick('kantor'); }, [isMob, step, picking]);
-  /* ---------- dok kartu geser (HP, langkah 2 & 4) ---------- */
-  const ciNow = step === 2 ? sub : c4;
-  const toCard = (i, smooth = true) => { const t = dockEl.current, el = t?.children[i]; if (el) t.scrollTo({ left: el.offsetLeft - (t.clientWidth - el.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' }); };
-  const onDock = () => {
-    clearTimeout(dockT.current);
-    dockT.current = setTimeout(() => {
-      const t = dockEl.current; if (!t) return; const mid = t.scrollLeft + t.clientWidth / 2; let bi = 0, bd = 1e9;
-      [...t.children].forEach((c, i) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; bi = i; } });
-      if (stepRef.current === 2) setSub(bi); else setC4(bi);
-    }, 120);
-  };
-  useEffect(() => { if (mode === 'cards') requestAnimationFrame(() => toCard(ciNow, false)); }, [mode, step]);
   const gps = () => {
     if (!navigator.geolocation) { setPk((x) => ({ ...(x || {}), err: 'Perangkat tidak mendukung lokasi.' })); return; }
     navigator.geolocation.getCurrentPosition((g) => map.current?.easeTo({ center: [g.coords.longitude, g.coords.latitude], zoom: 16.5, offset: pinOff(), duration: 700 }),
@@ -432,7 +420,7 @@ export default function App() {
       <span className="fill" style={{ width: `calc(${((step - 1) / 3) * 100}% - ${((step - 1) / 3) * 24}px)` }} />
       {NAMES.map((n, i) => <button key={n} className={i + 1 === step ? 'cur' : i + 1 < step ? 'done' : ''} disabled={i + 1 > maxStep || (i + 1 === 4 && !p.area)} onClick={() => go(i + 1)}><b>{i + 1}</b>{n}</button>)}
     </div>
-    <div className="stepline"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
+    <div className="stepline"><div className="row between"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span>{step === 3 && isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}</div><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
   </>);
 
   const info3 = <>
@@ -467,7 +455,7 @@ export default function App() {
           <li>Di peta: lingkaran putus-putus = 1 km dari gedung contoh, titik hijau = sekolah, titik merah = RS/puskesmas.</li>
           <li>Alur layanan dan dokumen bersifat ilustratif. Semua angka estimasi.</li></ul>
   </>;
-  let body, foot, popup = null, cards = null, dfoot = null;
+  let body, foot, popup = null, popup2 = null;
   if (step === 1) {
     body = <>
       <Head t="Di mana Anda bekerja?" info="Langkah 1 · Kantor">{info1}</Head>
@@ -485,7 +473,7 @@ export default function App() {
         <div className="row stepper"><button className="btn ghost sm" aria-label="Kurangi anak" onClick={() => up({ anak: p.anak.slice(0, -1), tipe: null })}>−</button><b>{p.anak.length}</b><button className="btn ghost sm" aria-label="Tambah anak" onClick={() => p.anak.length < 5 && up({ anak: [...p.anak, 'Balita'], tipe: null })}>+</button></div></div>
       {p.anak.length > 0 && <div className="anaks">{p.anak.map((j, i) => <select key={i} aria-label={'Usia anak ' + (i + 1)} value={j} onChange={(e) => up({ anak: p.anak.map((x, k) => (k === i ? e.target.value : x)) })}>{ANAK.map((x) => <option key={x.k} value={x.k}>{x.l}</option>)}</select>)}</div>}
     </>, <>
-      <div className="f"><div className="row between"><label className="lab" htmlFor="inc">Penghasilan RT</label><span className="val">Rp {p.inc.toLocaleString('id-ID')} jt/bln <span className={'tag ' + (p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[0]}>{(p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[1]}</span></span></div>
+      <div className="f"><div className="row between"><label className="lab" htmlFor="inc">Penghasilan rumah tangga</label><span className="val">Rp {p.inc.toLocaleString('id-ID')} jt/bln <span className={'tag ' + (p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[0]}>{(p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[1]}</span></span></div>
         <input id="inc" type="range" min="6" max="25" step="0.5" value={p.inc} onChange={(e) => up({ inc: +e.target.value })} /></div>
       <div className="f"><span className="lab">Tinggal sekarang</span>
         <div className="seg sm">{HUNIAN.map(([v, l]) => <button key={v} aria-pressed={p.hunian === v} onClick={() => up({ hunian: v, sewa: v === 'keluarga' ? 0 : p.sewa || 3.5, skema: null })}>{l}</button>)}</div></div>
@@ -495,11 +483,8 @@ export default function App() {
       <Num id="tmp" label="Waktu ke kantor (sekali jalan)" value={p.tempuh} step={5} onChange={(v) => up({ tempuh: v })} unit="mnt" />
       <div className="f"><span className="lab">Moda ke kantor</span><div className="seg sm">{MODA.map(([v, l]) => <button key={v} aria-pressed={p.moda === v} onClick={() => up({ moda: v })}>{l}</button>)}</div></div>
     </>];
-    cards = SUB2.map((t, i) => [t, s2[i]]);
-    dfoot = <><button className="btn ghost" onClick={() => (sub ? toCard(sub - 1) : go(1))} aria-label="Kembali">←</button>{sub < 2 ? <button className="btn" onClick={() => toCard(sub + 1)}>Lanjut: {SUB2[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={() => go(3)}>Cari area hunian →</button>}</>;
     body = <>
-      <Head t={SUB2[sub]} info="Langkah 2 · Profil">{info2}</Head>
-      <div className="subdots" aria-label={'Bagian ' + (sub + 1) + ' dari 3'}>{SUB2.map((t, i) => <button key={t} className={i === sub ? 'on' : i < sub ? 'done' : ''} onClick={() => setSub(i)}>{t}</button>)}</div>
+      <Head t={<>{SUB2[sub]} <small className="mut">{sub + 1}/3</small></>} info="Langkah 2 · Profil">{info2}</Head>
       {s2[sub]}
     </>;
     foot = <><button className="btn ghost" onClick={() => (sub ? setSub(sub - 1) : go(1))} aria-label="Kembali">←</button>{sub < 2 ? <button className="btn" onClick={() => setSub(sub + 1)}>Lanjut: {SUB2[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={() => go(3)}>Cari area hunian →</button>}</>;
@@ -534,14 +519,14 @@ export default function App() {
     body = <>
       <Head t="Area hunian untuk Anda" info="Langkah 3 · Area">{info3}</Head>
       <div className="f"><label className="lab" htmlFor="mx">Waktu tempuh maksimal: {p.maxMenit} menit{p.adaP ? ' (Anda & pasangan)' : ''}</label><input id="mx" type="range" min="15" max="90" step="5" value={p.maxMenit} onChange={(e) => up({ maxMenit: +e.target.value })} /></div>
-      <div className="row between"><p className="cnt"><b>{cocok.length} dari {areas.length} kecamatan</b> masuk batas waktu</p>{isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}</div>
+      <div className="row between"><p className="cnt"><b>{cocok.length} dari {areas.length} kecamatan</b> masuk batas waktu</p></div>
       {cocok.length === 0 && <p className="note">Belum ada area dalam {p.maxMenit} menit. Naikkan batas waktu tempuh.</p>}
       {cocok.slice(0, 10).map(areaCard)}
       {ar && !cocok.slice(0, 10).includes(ar) && areaCard(ar)}
     </>;
     foot = <><button className="btn ghost" onClick={() => go(2, 2)} aria-label="Kembali">←</button>{ar ? <button className="btn" onClick={() => go(4)}>Lihat solusi →</button> : <button className="btn" disabled={!cocok[0]} onClick={() => { up({ area: cocok[0].a.id, pick: null }); go(4); }}>Pakai area terbaik →</button>}</>;
   } else if (!ar) {
-    body = <p className="mut">Pilih area hunian dulu di langkah 3.</p>; cards = [['Solusi', body]];
+    body = <p className="mut">Pilih area hunian dulu di langkah 3.</p>;
     foot = <><button className="btn ghost" onClick={() => go(3)}>← Area</button><span /></>;
   } else {
     const a = ar.a, hk = rek ? biayaHunikita(p, rek) : null, hkOng = trip.ongkos * 2 * A.hariKerja;
@@ -558,7 +543,7 @@ export default function App() {
     const dok = ['KTP & Kartu Keluarga', 'NPWP', 'Slip gaji 3 bulan terakhir', 'Surat keterangan kerja dari kantor', ...(rek?.milik ? ['Surat pernyataan belum memiliki rumah', 'Rekening koran 3 bulan'] : []), ...(p.hunian === 'kpr' ? ['Bukti cicilan rumah lama (untuk prioritas jarak)'] : [])];
     const x4plan = <>
       {rek ? <div className="plan">
-        <span className="tag red">Rekomendasi</span>
+        <div className="row between"><span className="tag red">Rekomendasi</span>{isMob && <Info title="Langkah 4 · Solusi">{info4}</Info>}</div>
         <h3>Skema {rek.k} · {rek.n}</h3>
         <p>Tipe {tipe} di <b>Kec. {a.nama}</b>, Jakarta {a.kota}{sel ? <> · gedung contoh <b>{sel.c.nama}</b></> : null}</p>
         <div className="kpi">
@@ -567,18 +552,20 @@ export default function App() {
           <div><b style={{ color: dJam >= 0 ? 'var(--green)' : 'var(--red)' }}>{dJam >= 0 ? 'Hemat' : 'Tambah'} {Math.abs(dJam).toFixed(0)} jam</b>di jalan per bulan</div>
           <div><b style={{ color: dTot <= 0 ? 'var(--green)' : 'var(--red)' }}>{dTot <= 0 ? '−' : '+'}{rp(Math.abs(dTot))}</b>hunian + transport vs sekarang</div>
         </div>
-        <p className="note">Rincian: {rek.milik ? 'cicilan' : 'sewa'} {rp(hk.pokok)} + IPL {rp(hk.ipl)}{hk.lama ? ` + cicilan rumah lama ${rp(hk.lama)}${p.sewaLama ? ' (sudah dikurangi sewa rumah lama)' : ''}` : ''}. {pct > A.rasio ? `Melebihi batas sehat ${A.rasio}% penghasilan.` : `Di bawah batas sehat ${A.rasio}% penghasilan.`}</p>
+        <p className="note rinci">Rincian: {rek.milik ? 'cicilan' : 'sewa'} {rp(hk.pokok)} + IPL {rp(hk.ipl)}{hk.lama ? ` + cicilan rumah lama ${rp(hk.lama)}${p.sewaLama ? ' (sudah dikurangi sewa rumah lama)' : ''}` : ''}. {pct > A.rasio ? `Melebihi batas sehat ${A.rasio}% penghasilan.` : `Di bawah batas sehat ${A.rasio}% penghasilan.`}</p>
       </div> : <div className="plan no"><h3>Belum ada skema yang memenuhi syarat</h3><p>{p.inc > A.batasProgram ? `Penghasilan Anda di atas batas program Rp ${A.batasProgram} jt. HUNIKITA diprioritaskan bagi pekerja berpenghasilan menengah.` : 'Lihat syarat tiap skema di bawah.'}</p></div>}
     </>, x4tipe = <>
-      <div className="f"><span className="lab">Tipe unit</span><div className="seg">{[21, 36, 45].map((v) => <button key={v} aria-pressed={tipe === v} onClick={() => up({ tipe: v })}>Tipe {v}</button>)}</div></div>
-      <div className="f"><span className="lab">Bandingkan skema</span>
+      <div className="kv"><span className="lab">Tipe unit</span><div className="seg sm">{[21, 36, 45].map((v) => <button key={v} aria-pressed={tipe === v} onClick={() => up({ tipe: v })}>Tipe {v}</button>)}</div></div>
+    </>, x4skm = <>
+      <div className="f">
         <div className="skm">{sk.map((s) => <button key={s.k} aria-pressed={rek?.k === s.k} disabled={!s.ok} onClick={() => up({ skema: s.k })}>
           <b>{s.k}. {s.n}</b><strong>{rp(s.biaya + s.ipl)}</strong><small className="mut">{(((s.biaya + s.ipl) / inc) * 100).toFixed(0)}% penghasilan</small><span className={'tag ' + (s.ok ? 'ok' : 'no')}>{s.ok ? 'Memenuhi' : 'Tidak memenuhi'}</span></button>)}</div>
         {(rek || sk[0]) && <><p className="note">{(rek || sk[0]).desc}</p>
           <ul className="cek">{sk.flatMap((s) => (s.k === (rek || sk[0]).k ? s.cek : [])).map(([ok, t], i) => <li key={i} className={ok ? 'y' : 'n'}>{t}</li>)}</ul></>}
       </div>
     </>, x4cmp = <>
-      <div className="card"><h3>Bandingkan dengan pilihan lain</h3>
+      {isMob && rek && <p className="note">Rincian: {rek.milik ? 'cicilan' : 'sewa'} {rp(hk.pokok)} + IPL {rp(hk.ipl)}{hk.lama ? ` + cicilan rumah lama ${rp(hk.lama)}${p.sewaLama ? ' (sudah dikurangi sewa rumah lama)' : ''}` : ''}. {pct > A.rasio ? `Melebihi batas sehat ${A.rasio}% penghasilan.` : `Di bawah batas sehat ${A.rasio}% penghasilan.`}</p>}
+      <div>
         {pg && <div className="f" style={{ margin: '8px 0' }}><label className="lab" htmlFor="pg" style={{ fontSize: 13 }}>Pembanding rumah subsidi pinggiran</label><select id="pg" value={pg.id} onChange={(e) => up({ ping: e.target.value })}>{pgOpt.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select></div>}
         <div className="scroll"><table className="cmp"><thead><tr><th></th>{col.map((x) => <th key={x.h} className={x.hk ? 'hk' : ''}>{x.h}</th>)}</tr></thead><tbody>
           <tr><td>Hunian/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.biaya)}</td>)}</tr>
@@ -592,17 +579,17 @@ export default function App() {
         </tbody></table></div>
       </div>
     </>, x4ged = <>
-      {sel ? <div className="card"><h3>Gedung contoh: {sel.c.nama}</h3>
+      {sel ? <div><h4>{sel.c.nama}</h4>
         <p className="note">{sel.c.kep === 'pemerintah' ? 'Aset pemerintah — dimanfaatkan atau dialihfungsikan tanpa biaya lahan.' : 'Gedung swasta — disewa jangka panjang/dibeli pemerintah, atau lewat KPBU.'} {sel.c.lantai ? sel.c.lantai + ' lantai' : sel.c.kompleks ? 'Kompleks' : '±4 lantai (perkiraan)'} · ±{sel.c.unit} unit. {sel.c.catatan}</p>
         <div className="plans"><FloorPlan t={tipe} /><UnitPlan t={tipe} /></div>
         <div className="facts">{sel.c.st.map((s) => <div key={s[0]}><b>{s[2]} m</b>{s[0]} ({s[1]})</div>)}<div><b>{sel.c.halte500}</b>halte ≤500 m</div>
           {JEN.map((j, i) => <div key={j}><b>{sel.c.sk[i]}</b>{j} ≤1 km</div>)}{['Rumah sakit', 'Puskesmas'].map((j, i) => <div key={j}><b>{sel.c.fk[i]}</b>{j} ≤2 km</div>)}</div>
-      </div> : <div className="card"><h3>Tentang area {a.nama}</h3>
+      </div> : <div>
         <div className="facts"><div><b>{a.st.length || '—'}</b>{a.st.length ? 'stasiun di area' : `stasiun terdekat ${(a.stD / 1000).toFixed(1)} km`}</div><div><b>±{ar.unit.toLocaleString('id-ID')}</b>potensi unit dari {a.kand.length} gedung</div><div><b>{a.sk[0]}</b>PAUD/TK</div><div><b>{a.sk[1]}</b>SD</div><div><b>{a.fk[0]}</b>rumah sakit</div><div><b>{a.fk[1]}</b>puskesmas</div></div>
         {gedung.length > 0 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => go(3)}>Lihat contoh gedung alih fungsi di area ini</button>}
       </div>}
     </>, x4aks = <>
-      <div className="card"><h3>Cara mengakses program</h3>
+      <div>
         <ol className="tl">
           <li><b>Daftar minat</b>lewat HUNIKITA: pilih area, tipe, dan skema.</li>
           <li><b>Verifikasi</b>penghasilan, tempat kerja, dan status kepemilikan rumah{rek?.k === 'C' ? ' (cek data FLPP/BP Tapera)' : ''}.</li>
@@ -617,15 +604,23 @@ export default function App() {
       {aju.s === 'ok' && <div className="okmsg">Minat tercatat dengan nomor <b>{aju.ref}</b> (simulasi).{' '}
         {fb.s === 'ok' ? <button className="lnk" onClick={reset}>Mulai simulasi baru</button> : <button className="lnk" onClick={() => setAjuOpen(true)}>Lengkapi masukan</button>}</div>}
     </>;
-    cards = [['Rencana', <>{x4plan}{x4ok}<p className="protonote">{PROTO}</p></>], ['Skema & tipe', x4tipe], ['Bandingkan', x4cmp], [sel ? 'Gedung' : 'Area', x4ged], ['Cara akses', x4aks]];
+    const SEC4 = {
+      skema: ['Skema & syarat', rek ? `${rek.k} · ${rek.n} — bandingkan A, B, C` : 'Lihat syarat tiap skema', x4skm],
+      cmp: ['Bandingkan biaya', 'Sekarang vs HUNIKITA vs rumah subsidi pinggiran', x4cmp],
+      area: [sel ? 'Gedung contoh' : 'Tentang area', (sel ? sel.c.nama : `Kec. ${a.nama}`) + ' · fasilitas sekitar', x4ged],
+      akses: ['Cara mengakses program', `5 tahap · ${dok.length} dokumen`, x4aks],
+    };
     body = <>
-      <Head t="Solusi hunian Anda" info="Langkah 4 · Solusi">{info4}</Head>
-      {x4plan}{x4tipe}{x4cmp}{x4ged}{x4aks}{x4ok}
+      {!isMob && <Head t="Solusi hunian Anda" info="Langkah 4 · Solusi">{info4}</Head>}
+      {x4plan}{x4tipe}
+      <nav className="menu4" aria-label="Detail solusi">{Object.entries(SEC4).map(([k, [t, d]]) => <button key={k} onClick={() => setSec4(k)}><span><b>{t}</b><small>{d}</small></span><i aria-hidden="true">›</i></button>)}</nav>
+      {x4ok}
       <p className="protonote">{PROTO}</p>
     </>;
     foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke area">←</button>
       {aju.s === 'ok' ? (fb.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Selesai · {aju.ref}</button> : <button className="btn" onClick={() => setAjuOpen(true)}>Lengkapi masukan →</button>)
         : <button className="btn" onClick={() => setAjuOpen(true)} disabled={!rek}>Ajukan minat (simulasi)</button>}</>;
+    if (sec4 && SEC4[sec4]) popup2 = <Modal title={SEC4[sec4][0]} onClose={() => setSec4(null)}>{SEC4[sec4][2]}</Modal>;
     const hkx = rek ? biayaHunikita(p, rek) : null;
     popup = ajuOpen && rek && <Modal title={aju.s === 'ok' ? 'Pengajuan tercatat' : 'Ajukan minat (simulasi)'} onClose={() => setAjuOpen(false)}>
       {aju.s !== 'ok' ? <>
@@ -714,20 +709,14 @@ export default function App() {
           <span className="lsw"><i style={{ background: '#0b7a7d', opacity: 0.4, borderRadius: 2 }} />Area cocok</span>
         </div>
       </div>
-      {mode === 'cards' && cards && <div className="dock">
-        <div className="dtop"><span className="grow">Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span><Info title={'Langkah ' + step + ' · ' + NAMES[step - 1]}>{step === 2 ? info2 : info4}</Info></div>
-        {cards.length > 1 && <div className="dtabs">{cards.map(([t], i) => <button key={t} className={i === ciNow ? 'on' : ''} onClick={() => toCard(i)}>{t}</button>)}</div>}
-        <div className="ctrack dtrack" ref={dockEl} onScroll={onDock}>{cards.map(([t, c]) => <div key={t} className="dcard pbody">{c}</div>)}</div>
-        <div className="dfoot">{dfoot || foot}</div>
-      </div>}
-      {mode !== 'cards' && <section className="panel" aria-label="Langkah">
+      <section className="panel" aria-label="Langkah">
         <div className="phead">
           {Steps}
         </div>
         <div className="pbody" ref={bodyEl}>{body}</div>
         <div className="pfoot">{foot}</div>
-      </section>}
-      {popup}
+      </section>
+      {popup}{popup2}
     </div>
   );
 }
