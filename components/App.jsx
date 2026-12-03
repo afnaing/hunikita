@@ -20,6 +20,20 @@ const PROTO = <><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#k
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const pinSvg = (c, l) => `<svg width="30" height="40" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 2 23.5 2 14.5a13 13 0 0 1 26 0C28 23.5 15 39 15 39Z" fill="${c}" stroke="#fff" stroke-width="2.5"/><text x="15" y="19.5" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${l}</text></svg>`;
+/** Ikon peta digambar di kanvas lalu dipasang sebagai layer WebGL (ikut mulus saat zoom, tidak seperti penanda HTML) */
+const icon = (w, h, draw) => { const r = 2, c = document.createElement('canvas'); c.width = w * r; c.height = h * r; const x = c.getContext('2d'); x.scale(r, r); draw(x); return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) }; };
+const pinImg = (col, l) => icon(32, 42, (x) => {
+  const pth = new Path2D('M16 39.5C16 39.5 3 24.5 3 15.5a13 13 0 0 1 26 0C29 24.5 16 39.5 16 39.5Z');
+  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 3; x.shadowOffsetY = 1; x.fillStyle = col; x.fill(pth);
+  x.shadowColor = 'transparent'; x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(pth);
+  x.fillStyle = '#fff'; x.font = '800 13px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(l, 16, 16);
+});
+const boxImg = (col, s) => icon(s + 8, s + 8, (x) => {
+  x.beginPath(); x.roundRect(4, 4, s, s, s * 0.27); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill();
+  x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
+});
+const fc = (features) => ({ type: 'FeatureCollection', features });
+const pt = (lon, lat, properties) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } });
 const Pin = ({ c, l }) => <span className="pin" dangerouslySetInnerHTML={{ __html: pinSvg(c, l) }} />;
 const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: ['SD'], inc: 13.5, hunian: 'sewa', sewa: 3.5, sewaLama: 0, tempuh: 55, moda: 'motor', tipe: null, skema: null, maxMenit: 45, area: null, pick: null, ping: null };
@@ -195,12 +209,22 @@ export default function App() {
         m.addLayer({ id: 'st-lab', type: 'symbol', source: 'st', minzoom: 12.5, layout: { 'text-field': ['get', 'n'], 'text-size': 11.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#121418', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
         m.addLayer({ id: 'kec-lab', type: 'symbol', source: 'kec', minzoom: 11.3, layout: { 'text-field': ['get', 'nama'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#5b6270', 'text-halo-color': '#fff', 'text-halo-width': 1.2 } });
       }
+      m.addImage('pin-K', pinImg('#0e5a88', 'K'), { pixelRatio: 2 }); m.addImage('pin-P', pinImg('#c48a00', 'P'), { pixelRatio: 2 });
+      m.addImage('ged', boxImg('#121418', 20), { pixelRatio: 2 }); m.addImage('ged-sel', boxImg('#0b7a7d', 28), { pixelRatio: 2 });
+      for (const id of ['ged', 'rank', 'pins']) m.addSource(id, { type: 'geojson', data: empty });
+      m.addLayer({ id: 'ged', type: 'symbol', source: 'ged', layout: { 'icon-image': ['case', ['get', 'sel'], 'ged-sel', 'ged'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] } });
+      m.addLayer({ id: 'rank-c', type: 'circle', source: 'rank', paint: { 'circle-radius': 13, 'circle-color': '#0b7a7d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      if (hasGlyph) m.addLayer({ id: 'rank-t', type: 'symbol', source: 'rank', layout: { 'text-field': ['to-string', ['get', 'r']], 'text-size': 13, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff' } });
+      m.addLayer({ id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      m.on('click', 'ged', (e) => { const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, pick: x.pick === id ? null : id })); });
+      m.on('click', 'rank-c', (e) => { const id = e.features[0]?.properties.id; if (id && !pickRef.current) setP((x) => ({ ...x, area: id, pick: null })); });
+      for (const id of ['ged', 'rank-c']) { m.on('mouseenter', id, () => { m.getCanvas().style.cursor = 'pointer'; }); m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; }); }
       const pop = new maplibregl.Popup({ closeButton: false, offset: 10 });
-      for (const id of ['st', 'fac']) {
+      for (const id of ['st', 'fac', 'ged']) {
         m.on('mouseenter', id, (e) => { m.getCanvas().style.cursor = 'pointer'; const pr = e.features[0].properties; pop.setLngLat(e.lngLat).setText(pr.m ? `${pr.n} (${pr.m})` : pr.n).addTo(m); });
         m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; pop.remove(); });
       }
-      m.on('click', 'kec-fill', (e) => { if (pickRef.current || stepRef.current !== 3) return; const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, area: id, pick: null })); });
+      m.on('click', 'kec-fill', (e) => { if (pickRef.current || stepRef.current !== 3 || m.queryRenderedFeatures(e.point, { layers: ['ged', 'rank-c'] }).length) return; const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, area: id, pick: null })); });
       mapEl.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       ready.current = true; setTick((t) => t + 1);
     };
@@ -216,32 +240,17 @@ export default function App() {
   /* ---------- map sync ---------- */
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
-    markers.current.forEach((x) => x.remove()); markers.current = [];
-    const mk = (el, ll, anchor) => markers.current.push(new maplibregl.Marker({ element: el, ...(anchor ? { anchor } : {}) }).setLngLat(ll).addTo(m));
     // kantor
-    [['kantor', '#0e5a88', 'K'], ['pasangan', '#c48a00', 'P']].forEach(([k, c, l]) => {
-      const o = p[k]; if (!o || (k === 'pasangan' && !p.adaP) || picking === k) return;
-      const el = document.createElement('div'); el.className = 'opin'; el.innerHTML = pinSvg(c, l); el.title = o.n; mk(el, [o.lon, o.lat], 'bottom');
-    });
+    m.getSource('pins')?.setData(fc([['kantor', 'K'], ['pasangan', 'P']].filter(([k]) => p[k] && (k === 'kantor' || p.adaP) && picking !== k).map(([k, l]) => pt(p[k].lon, p[k].lat, { img: 'pin-' + l, n: p[k].n }))));
     // area: isi warna sesuai kecocokan
     const ok = new Set(step >= 3 ? cocok.slice(0, 10).map((r) => r.a.id) : []);
     const selId = step >= 3 && p.area ? p.area : '';
     m.setPaintProperty('kec-fill', 'fill-color', ['case', ['==', ['get', 'id'], selId], '#0e5a88', '#0b7a7d']);
     m.setPaintProperty('kec-fill', 'fill-opacity', ['case', ['==', ['get', 'id'], selId], 0.16, ['in', ['get', 'id'], ['literal', [...ok]]], 0.1, 0]);
     m.setFilter('kec-sel', ['==', ['get', 'id'], selId]);
-    if (step === 3) cocok.slice(0, 10).forEach((r) => {
-      if (r.a.id === p.area) return;
-      const el = document.createElement('button'); el.className = 'amk'; el.textContent = rankOf.get(r.a.id); el.title = r.a.nama; el.setAttribute('aria-label', 'Area ' + r.a.nama);
-      el.addEventListener('click', (ev) => { ev.stopPropagation(); up({ area: r.a.id, pick: null }); });
-      mk(el, r.a.anc);
-    });
+    m.getSource('rank')?.setData(fc(step === 3 ? cocok.slice(0, 10).filter((r) => r.a.id !== p.area).map((r) => pt(r.a.anc[0], r.a.anc[1], { id: r.a.id, r: rankOf.get(r.a.id), n: r.a.nama })) : []));
     // gedung contoh di area terpilih
-    if (step >= 3 && ar && lay.gedung) gedung.forEach((g) => {
-      const el = document.createElement('button'); const isSel = g.c.id === p.pick;
-      el.className = 'mk' + (isSel ? ' sel' : ''); el.title = g.c.nama; el.setAttribute('aria-label', 'Gedung contoh ' + g.c.nama);
-      el.addEventListener('click', (ev) => { ev.stopPropagation(); up({ pick: isSel ? null : g.c.id }); });
-      mk(el, [g.c.lon, g.c.lat]);
-    });
+    m.getSource('ged')?.setData(fc(step >= 3 && ar && lay.gedung ? gedung.map((g) => pt(g.c.lon, g.c.lat, { id: g.c.id, sel: g.c.id === p.pick, n: 'Gedung contoh: ' + g.c.nama })) : []));
     // rute
     const feats = [];
     const line = (a, b, c) => feats.push({ type: 'Feature', properties: { c }, geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] } });
