@@ -390,3 +390,29 @@ input[type=range]{width:100%;accent-color:var(--brand);height:30px}
  .ccard p{margin:5px 0 0}
  .ccard .btn.wide{margin-top:8px;min-height:36px}
 }
+
+/* ---------- v5: peta latar di semua langkah (HP) ---------- */
+.dock{display:none}
+.pcard .dtop.in{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut);padding-bottom:6px;margin-bottom:2px;border-bottom:1px solid var(--line)}
+.pcard .dtop.in b{color:var(--ink)}
+.pcard .chips.hs{margin-top:2px}
+.pcard .check{min-height:30px;margin:2px 0 0;font-size:13.5px}.pcard .check input{width:18px;height:18px}
+.pcard .mfoot{margin-top:4px}.pcard .mfoot .btn{margin:0}
+.pcard .protonote{margin:2px 0 0;font-size:11px;padding:4px 8px}
+@media(max-width:760px){
+ .gps{top:64px;bottom:auto}
+ .s1.m-pick .legend{display:none}
+ .dock{display:flex;flex-direction:column;position:absolute;left:0;right:0;bottom:0;z-index:11;max-height:64%;pointer-events:none}
+ .dock>*{pointer-events:auto}
+ .dock>.dtop{display:flex;align-items:center;gap:8px;margin:0 12px 6px;background:#fff;border-radius:12px;box-shadow:var(--sh);padding:5px 6px 5px 12px;font-size:13px;color:var(--mut)}
+ .dock>.dtop b{color:var(--ink)}
+ .dtabs{display:flex;gap:6px;overflow-x:auto;padding:0 12px 6px;scrollbar-width:none}.dtabs::-webkit-scrollbar{display:none}
+ .dtabs button{flex:none;border:0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);color:var(--mut);cursor:pointer}
+ .dtabs button.on{background:var(--brand);color:#fff}
+ .dtrack{flex:1 1 auto;min-height:0;align-items:stretch;padding-bottom:6px}
+ .dcard.pbody{flex:0 0 88vw;scroll-snap-align:center;background:#fff;border-radius:14px;box-shadow:var(--sh);padding:2px 14px 12px;overflow-y:auto;overscroll-behavior:contain}
+ .dcard .plan{margin-top:10px}.dcard>.card:first-child,.dcard>.f:first-child,.dcard>.kv:first-child{margin-top:10px}
+ .dfoot{display:flex;gap:10px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+ .dfoot .btn:last-child{flex:1}
+ .m-cards .legend{top:10px}
+}
