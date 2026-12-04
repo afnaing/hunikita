@@ -24,7 +24,7 @@ export default function Kebijakan() {
         <Card id="tujuan" no="1" t="Tujuan prototipe" s="Desirability, feasibility, viability" c="red">
           <p className="goal">HUNIKITA adalah prototipe layanan dari program pemerintah yang menyediakan hunian vertikal terjangkau dekat tempat kerja, dengan memanfaatkan gedung dan lahan yang kurang termanfaatkan di Jakarta. Prototipe ini memperlihatkan bagaimana pekerja mengakses program tersebut — dari cek kelayakan hingga rencana hunian — sekaligus menguji apakah solusi ini <b>diinginkan</b>, <b>layak dijalankan</b> pemerintah berdasarkan regulasi, dan <b>terjangkau</b>.</p>
           <div className="scroll"><table className="tbl stack"><thead><tr><th>Kacamata</th><th>Pertanyaan</th><th>Dijawab oleh</th></tr></thead><tbody>
-            <tr><td><b>Desirability</b></td><td>Apakah pekerja mau?</td><td>Pengguna menjalani layanan sampai mendapat rencana hunian lalu memutuskan mengajukan minat; masukan opsional (minat, skema, harga maksimal, prioritas, kekhawatiran).</td></tr>
+            <tr><td><b>Desirability</b></td><td>Apakah pekerja mau?</td><td>Pengguna menjalani layanan sampai mendapat rencana hunian lalu memutuskan mengajukan minat; setelah itu wajib mengisi masukan singkat (minat, skema, harga maksimal, prioritas, kekhawatiran).</td></tr>
             <tr><td><b>Feasibility</b></td><td>Bisakah pemerintah menjalankannya?</td><td>Potensi pasokan per area, gedung contoh, kapasitas unit, dasar regulasi.</td></tr>
             <tr><td><b>Viability</b></td><td>Apakah angkanya masuk akal?</td><td>Biaya skema A/B/C termasuk IPL ≤ 30% penghasilan, dibandingkan kondisi sekarang dan rumah subsidi pinggiran.</td></tr>
           </tbody></table></div>
@@ -112,12 +112,12 @@ export default function Kebijakan() {
         </Card>
         <Card id="bantuan" no="11" t="Bantuan" s="Pertanyaan yang sering muncul" c="green">
           <dl className="faq">
-            <dt>Kantor saya tidak ketemu di pencarian.</dt><dd>Ketik nama gedung atau jalan, atau tekan <b>Pilih di peta</b> lalu ketuk lokasinya.</dd>
+            <dt>Kantor saya tidak ketemu di pencarian.</dt><dd>Ketik nama gedung atau jalan, atau tekan <b>Pilih di peta</b> lalu geser peta sampai pin tepat di kantor (di HP, langkah 1 langsung berupa peta).</dd>
             <dt>Kenapa skema B/C "tidak memenuhi"?</dt><dd>Skema C hanya untuk MBR (≤ Rp 12 jt lajang / Rp 14 jt menikah). B dan C hanya untuk yang belum punya rumah. Pemilik KPR tetap bisa memakai Skema A (sewa).</dd>
             <dt>Area yang saya mau tidak muncul.</dt><dd>Naikkan <b>waktu tempuh maksimal</b> di langkah Area, atau ketuk wilayahnya di peta.</dd>
             <dt>Waktu tempuhnya terasa tidak tepat.</dt><dd>Waktu tempuh dihitung kasar dari jarak garis lurus dan kecepatan rata-rata, bukan rute sebenarnya.</dd>
             <dt>Di HP panelnya menutupi peta.</dt><dd>Tarik garis kecil di atas panel ke bawah, atau ketuk garis itu untuk mengecilkan panel.</dd>
-            <dt>Bagaimana mengulang dari awal?</dt><dd>Setelah mengajukan minat atau mengirim masukan, tekan <b>Mulai simulasi baru</b>.</dd>
+            <dt>Bagaimana mengulang dari awal?</dt><dd>Setelah mengajukan minat dan mengirim masukan, tekan <b>Mulai simulasi baru</b>.</dd>
           </dl>
         </Card>
       </div>

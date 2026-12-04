@@ -18,10 +18,10 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 
 ## Keputusan desain
 - **Arah (4 Des 2026):** prototipe memberi **solusi** ke pengguna; pendapat hanya pelengkap opsional di akhir.
-- Alur 4 langkah: **Kantor** (cari / ketuk peta, opsional kantor pasangan) → **Profil** (status, anak: batita/balita/SD/SMP/SMA, penghasilan, tempat tinggal sekarang: sewa | KPR | keluarga, biaya, waktu tempuh, moda; KPR: opsi sewa rumah lama) → **Area** (peringkat 42 kecamatan DKI, slider waktu tempuh maks; gedung contoh hanya opsi di dalam area) → **Solusi** (kartu rencana: skema rekomendasi, biaya incl. IPL, waktu, hemat jam; pilih tipe & skema; syarat ✓/✕; tabel Sekarang vs HUNIKITA vs pinggiran; gedung contoh atau info area; alur akses & dokumen; tombol "Ajukan minat (simulasi)" → nomor HK-xxxx; "Bantu kami menguji" opsional).
+- Alur 4 langkah: **Kantor** (cari / ketuk peta, opsional kantor pasangan) → **Profil** (status, anak: batita/balita/SD/SMP/SMA, penghasilan, tempat tinggal sekarang: sewa | KPR | keluarga, biaya, waktu tempuh, moda; KPR: opsi sewa rumah lama) → **Area** (peringkat 42 kecamatan DKI, slider waktu tempuh maks; gedung contoh hanya opsi di dalam area) → **Solusi** (kartu rencana: skema rekomendasi, biaya incl. IPL, waktu, hemat jam; pilih tipe & skema; syarat ✓/✕; tabel Sekarang vs HUNIKITA vs pinggiran; gedung contoh atau info area; alur akses & dokumen; tombol "Ajukan minat (simulasi)" → nomor HK-xxxx → masukan "Bantu kami menguji" wajib). Tampilan terkini: lihat v6–v7 di bawah.
 - Skema: **A** sewa terjangkau (juga untuk pemilik rumah jauh), **B** sewa-beli (missing middle, belum punya rumah), **C** milik bersubsidi FLPP (MBR, belum punya rumah). Pemilik KPR → hanya A; cicilan rumah lama ikut dihitung (dikurangi sewa rumah lama bila disewakan).
 - Harga unit per kota (Kepmen 23/2026); IPL dihitung (asumsi Rp 10 rb/m²).
-- UI HP: header 48 px + badge PROTOTYPE + menu samping (☰); banner lengkap di menu samping; di HP badge header 2 baris (strip kuning tetap di desktop & halaman dokumen); lembar bawah bisa ditarik (intip/separuh/penuh); legenda peta dilipat.
+- UI HP: header 48 px + badge PROTOTYPE + menu samping (☰); banner lengkap di menu samping; di HP badge header 2 baris (strip kuning tetap di desktop & halaman dokumen); legenda peta dilipat.
 - Hipotesis yang diuji: penerimaan gedung alih fungsi (minat ≥4), harga yang sanggup dibayar, kedekatan vs luas unit, minat milik vs sewa, minat pemilik KPR jauh terhadap sewa dekat kantor.
 - Banner (diperbarui 4 Des): "PROTOTYPE - bukan layanan resmi." + tautan Ketentuan (/kebijakan#ketentuan) & Bantuan (/kebijakan#bantuan).
 - Logo: `logo.jpg` di root → `public/logo.webp`, `app/icon.png`, `app/apple-icon.png`.
@@ -29,7 +29,7 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Solusi: email opsional untuk dihubungi kembali; input uang berformat Rupiah (disimpan dalam juta); kekhawatiran "Lainnya" bisa diisi.
 - Halaman /kebijakan & /asumsi berbasis kartu yang dibuka saat diketuk.
 - **v3 (4 Des):** tema warna dari logo (`--brand` teal #0b7a7d, `--brand-2` navy #0e5a88, `--leaf` #4cb848); tiap langkah tanpa teks penjelasan, cukup tombol **?** bulat → popup (komponen `Info`/`Modal`, portal ke body); langkah 1–2 ringkas (input 38 px, h2 17 px, chip cepat geser horizontal); moda "Transum" (KRL/MRT/LRT/TransJakarta, nilai tetap `transit`).
-- "Ajukan minat (simulasi)" membuka popup ringkasan + email opsional → nomor HK-xxxx → form "Bantu kami menguji ide ini" (opsional, "Nanti saja"). Form masukan tidak lagi ada di langkah 4.
+- "Ajukan minat (simulasi)" membuka popup ringkasan + email opsional → nomor HK-xxxx → form "Bantu kami menguji ide ini" (sejak v7 wajib). Form masukan tidak lagi ada di langkah 4.
 - Legenda peta: MRT/KRL/LRT/Gedung contoh/Halte bisa dinyalakan-dimatikan (state `lay`).
 - **v4 hibrida (5 Des):** lembar bawah yang ditarik dihapus. HP memakai mode `stage m-<mode>`: langkah 1 & 4 = peta strip di atas + halaman (`strip`); langkah 2 = form layar penuh, dipecah 3 bagian (Keluarga/Keuangan/Perjalanan, state `sub`); langkah 3 = peta penuh + kartu area geser + tombol Daftar (`map`/`form`); "Pilih di peta" = peta pemilih layar penuh dengan pin tetap di tengah, nama tempat dari Photon reverse, tombol lokasi saya (`pick`). Desktop tetap panel kiri + peta. Masuk langkah 3, area terbaik otomatis terpilih sehingga contoh gedung langsung tampil.
 - **v5 (5 Des):** di HP semua langkah memakai peta penuh sebagai latar: langkah 1 = peta pemilih (pin tengah, pilihan cepat, centang pasangan → lanjut pilih kantor pasangan); langkah 2 & 4 = dok bawah berisi kartu yang digeser (`cards`, tab di atas kartu); langkah 3 = kartu area geser. Penanda gedung/area/kantor digambar sebagai layer peta (ikon kanvas), bukan elemen HTML.
@@ -60,12 +60,13 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Regulasi alih fungsi: PP 27/2014 jo. PP 28/2020 & PMK 115/PMK.06/2020 (pemanfaatan BMN: sewa, pinjam pakai, KSP, BGS/BSG, KSPI); PP 16/2021 (perubahan fungsi → PBG perubahan + SLF); Perpres 38/2015 (KPBU); Pergub DKI 31/2022 (RDTR); UU 1/2011; UU 20/2011.
 - Temuan penting: dengan FLPP, cicilan rusun subsidi tipe 36 di bawah 30% penghasilan sasaran → hambatannya **pasokan/lahan**, bukan pembiayaan. Ini argumen utama untuk peran pemerintah.
 
-## Status (4 Des 2026)
+## Status (6 Des 2026)
 - [x] Data GIS DKI + Bodetabek diolah; 338 kandidat gedung, 39 tampil; area.json 42 kecamatan.
 - [x] Apps Script terpasang, token cocok; Sheet tab Asumsi & Kandidat terisi.
 - [x] GitHub `afnaing/hunikita` (main); Vercel `hunikita-topaz.vercel.app` (vercel.json memaksa framework nextjs; Next 15.5.29 karena CVE-2025-66478).
 - [x] Redesain v2: alur 4 langkah berbasis area + Solusi, profil anak & status hunian, UI HP ringkas.
 - [x] Code.gs v2 terpasang; kirim dari produksi masuk ke tab Tanggapan.
+- [x] UI v3–v7 (tema logo, popup ?, peta pemilih, kartu area geser, menu solusi, back HP) di produksi.
 - [ ] Kurasi kandidat (BUMN Antam/PLN berlabel pemerintah; Manggala Wanabakti = KLHK berlabel swasta; Gedoeng BNI kemungkinan cagar budaya).
 - [ ] Opsional: layer BIG seluruh DKI; lapisan lahan kosong.
 

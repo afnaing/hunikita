@@ -22,7 +22,6 @@ export default function Asumsi() {
   return (
     <article className="doc">
       <h1>Asumsi & data</h1>
-      <p className="lead">Angka yang dipakai prototipe. Tim mengubahnya di Google Sheet (tab <b>Asumsi</b>); halaman ini ikut berubah dalam ±1 menit.</p>
       <p className="tapnote">Ketuk kartu untuk melihat sumbernya.</p>
       {GRUP.map(([g, c, keys]) => (
         <section key={g}>

@@ -29,7 +29,7 @@ const pinImg = (col, l) => icon(32, 42, (x) => {
   x.fillStyle = '#fff'; x.font = '800 13px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(l, 16, 16);
 });
 const boxImg = (col, s) => icon(s + 8, s + 8, (x) => {
-  x.beginPath(); x.roundRect(4, 4, s, s, s * 0.27); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill();
+  const rr = s * 0.27; x.beginPath(); x.moveTo(4 + rr, 4); x.arcTo(4 + s, 4, 4 + s, 4 + s, rr); x.arcTo(4 + s, 4 + s, 4, 4 + s, rr); x.arcTo(4, 4 + s, 4, 4, rr); x.arcTo(4, 4, 4 + s, 4, rr); x.closePath(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill();
   x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
 });
 const fc = (features) => ({ type: 'FeatureCollection', features });
