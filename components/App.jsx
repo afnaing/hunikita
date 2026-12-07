@@ -16,7 +16,7 @@ const PASOKAN = ['Gedung alih fungsi', 'Bangunan baru di lahan kosong', 'Sama sa
 const NAMES = ['Kantor', 'Profil', 'Area', 'Solusi'];
 const HUNIAN = [['sewa', 'Sewa/kos'], ['kpr', 'KPR/milik'], ['keluarga', 'Keluarga']];
 const MODA = [['transit', 'Transum'], ['motor', 'Motor'], ['mobil', 'Mobil']];
-const LAY0 = { MRT: true, KRL: true, LRT: true, gedung: true, lahan: true, halte: false };
+const LAY0 = { MRT: true, KRL: true, LRT: true, gedung: true, lahan: true, sekolah: true, kesehatan: true, halte: false };
 const PROTO = <><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#ketentuan">Ketentuan</Link> · <Link href="/kebijakan#bantuan">Bantuan</Link></>;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -39,6 +39,27 @@ const lhnImg = (col, s) => icon(s + 8, s + 8, (x) => {
   x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
 });
 const isLahan = (c) => c?.jenis === 'lahan';
+/** Ikon fasilitas per jenis tempat (warna mengikuti peta OSM: pendidikan cokelat, kesehatan merah). */
+const FAS = {
+  tk: { t: 'TK', c: '#a8641c', l: 'TK/PAUD', g: 'sekolah' }, sd: { t: 'SD', c: '#8a4f12', l: 'SD', g: 'sekolah' },
+  smp: { t: 'SMP', c: '#734a08', l: 'SMP', g: 'sekolah' }, sma: { t: 'SMA', c: '#5c3a06', l: 'SMA/SMK', g: 'sekolah' },
+  rs: { t: 'H', c: '#d40000', l: 'Rumah sakit', g: 'kesehatan', sq: true }, pkm: { t: '+', c: '#d40000', l: 'Puskesmas', g: 'kesehatan' },
+  kln: { t: '+', c: '#fff', k: '#d40000', l: 'Klinik/dokter', g: 'kesehatan' },
+};
+const SK_KIND = ['tk', 'sd', 'smp', 'sma'], FK_KIND = ['rs', 'pkm', 'kln'];
+const fasImg = (f) => {
+  const h = 20, tw = f.t.length > 2 ? 30 : f.t.length > 1 ? 24 : 20;
+  return icon(tw + 4, h + 4, (x) => {
+    const r = f.sq ? 4 : h / 2; x.beginPath(); x.moveTo(2 + r, 2); x.arcTo(2 + tw, 2, 2 + tw, 2 + h, r); x.arcTo(2 + tw, 2 + h, 2, 2 + h, r); x.arcTo(2, 2 + h, 2, 2, r); x.arcTo(2, 2, 2 + tw, 2, r); x.closePath();
+    x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 2; x.fillStyle = f.c; x.fill(); x.shadowColor = 'transparent';
+    x.lineWidth = 1.5; x.strokeStyle = f.k || '#fff'; x.stroke();
+    x.fillStyle = f.k || '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `800 ${f.t === '+' ? 17 : f.t.length > 2 ? 9.5 : 11}px system-ui, sans-serif`; x.fillText(f.t, 2 + tw / 2, 2 + h / 2 + (f.t === '+' ? 0.5 : 0.5));
+  });
+};
+function inRing(x, y, r) { let o = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) o = !o; } return o; }
+const inGeom = (g, x, y) => !!g && (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).some((pl) => inRing(x, y, pl[0]) && !pl.slice(1).some((h) => inRing(x, y, h)));
+const jarak = (m) => (m >= 1000 ? (m / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' km' : Math.round(m / 10) * 10 + ' m');
 /** potensi unit lahan kosong: luas × KLB × efisiensi ÷ luas unit bruto (kecuali angka resmi dari sumber) */
 const unitLahan = (A, k) => (k.unitTetap ? k.unit : Math.round((k.luas * A.klbLahan * (A.efLahan / 100)) / A.luasUnitLahan / 10) * 10);
 const fmtM2 = (v) => (v >= 10000 ? (v / 10000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' ha' : Math.round(v).toLocaleString('id-ID') + ' m²');
@@ -163,10 +184,10 @@ export default function App() {
   const [p, setP] = useState(() => { const s = store.get('hk-profil'); return s ? { ...P0, ...s, anak: (s.anak || []).map(normAnak), area: null, pick: null } : P0; });
   const [step, setStep] = useState(1); const [maxStep, setMaxStep] = useState(1);
   const [picking, setPicking] = useState(null);
-  const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [sub, setSub] = useState(0); const [pk, setPk] = useState(null);
+  const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [view4, setView4] = useState('ringkas'); const [fasData, setFasData] = useState(null); const northEl = useRef(); const [sub, setSub] = useState(0); const [pk, setPk] = useState(null);
   const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const areaRef = useRef(null); const pkRef = useRef(null);
   useEffect(() => { const q = matchMedia('(max-width:760px)'); const f = () => setIsMob(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
-  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : 'sheet';
+  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : step === 4 && view4 === 'peta' ? 'explore' : 'sheet';
   const [sec4, setSec4] = useState(null);
   const [py, setPy] = useState(0); const pyRef = useRef(0);
   const [legend, setLegend] = useState(false);
@@ -202,6 +223,19 @@ export default function App() {
   const rek = rekomendasi(sk, p.skema);
   const trip = sel ? { ...sel.tr[0], from: { lon: sel.c.lon, lat: sel.c.lat } } : ar?.tr[0];
   const tripP = sel ? sel.tr[1] : ar?.tr[1];
+  // fasilitas langkah 4: sekitar gedung/lahan contoh (sekolah ≤1 km, kesehatan ≤2 km) atau di dalam kecamatan
+  useEffect(() => { if (step === 4 && !fasData) Promise.all([loadLazy('sekolah.json'), loadLazy('faskes.json')]).then(([sc, fk]) => setFasData({ sc, fk })); }, [step, fasData]);
+  const fas = useMemo(() => {
+    if (!fasData || step !== 4 || !ar) return [];
+    const g = sel ? null : D.kec.features.find((f) => f.properties.id === ar.a.id)?.geometry, bb = ar.a.bb;
+    const ok = (x, y, km) => (sel ? hav(sel.c.lon, sel.c.lat, x, y) <= km : x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3] && inGeom(g, x, y));
+    const d = (x, y) => (sel ? ' · ' + jarak(hav(sel.c.lon, sel.c.lat, x, y) * 1000) : '');
+    return [
+      ...fasData.sc.filter((q) => q[2] < 4 && ok(q[0], q[1], 1)).map((q) => ({ k: SK_KIND[q[2]], lon: q[0], lat: q[1], n: `${q[3]} — ${FAS[SK_KIND[q[2]]].l}${d(q[0], q[1])}`, pr: 2 })),
+      ...fasData.fk.filter((q) => q[2] < 3 && ok(q[0], q[1], 2)).map((q) => ({ k: FK_KIND[q[2]], lon: q[0], lat: q[1], n: `${q[3]} — ${FAS[FK_KIND[q[2]]].l}${d(q[0], q[1])}`, pr: q[2] === 2 ? 3 : 1 })),
+    ];
+  }, [fasData, step, ar, sel, D]);
+  const fasN = useMemo(() => { const n = {}; fas.forEach((f) => { n[f.k] = (n[f.k] || 0) + 1; }); return n; }, [fas]);
 
   /* ---------- map init ---------- */
   const [tick, setTick] = useState(0);
@@ -209,7 +243,8 @@ export default function App() {
     if (!D || map.current) return;
     const m = new maplibregl.Map({ container: mapEl.current, style: STYLE, center: [106.83, -6.24], zoom: 10.5, minZoom: 8.5, maxZoom: 17, maxBounds: [[106.1, -6.95], [107.45, -5.8]], attributionControl: { compact: true } });
     map.current = m;
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    m.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: false }), 'top-right');
+    m.on('rotate', () => { if (northEl.current) northEl.current.style.setProperty('--b', -m.getBearing() + 'deg'); });
     const ro = new ResizeObserver(() => m.resize()); ro.observe(mapEl.current);
     let loaded = false;
     const fb = setTimeout(() => { if (!loaded) m.setStyle(BLANK); }, 7000);
@@ -233,7 +268,8 @@ export default function App() {
       m.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#0b7a7d', 'line-width': 1.5, 'line-dasharray': [3, 2] } });
       m.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'halte', type: 'circle', source: 'halte', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 15, 4], 'circle-color': '#5b6270', 'circle-opacity': 0.7 } });
-      m.addLayer({ id: 'fac', type: 'circle', source: 'fac', paint: { 'circle-radius': 4.5, 'circle-color': ['match', ['get', 't'], 'sekolah', '#00a05a', '#e6261f'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.2 } });
+      for (const [k, f] of Object.entries(FAS)) m.addImage('fas-' + k, fasImg(f), { pixelRatio: 2 });
+      m.addLayer({ id: 'fac', type: 'symbol', source: 'fac', layout: { 'icon-image': ['concat', 'fas-', ['get', 'k']], 'icon-padding': 1, 'symbol-sort-key': ['get', 'pr'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 15, 1.05] } });
       m.addLayer({ id: 'st', type: 'circle', source: 'st', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.5, 15, 7], 'circle-color': ['match', ['get', 'm'], 'MRT', MODA_COL.MRT, 'LRT', MODA_COL.LRT, MODA_COL.KRL], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
       if (hasGlyph) {
         m.addLayer({ id: 'st-lab', type: 'symbol', source: 'st', minzoom: 12.5, layout: { 'text-field': ['get', 'n'], 'text-size': 11.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#121418', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
@@ -251,10 +287,14 @@ export default function App() {
       m.on('click', 'rank-c', (e) => { const id = e.features[0]?.properties.id; if (id && !pickRef.current) setP((x) => ({ ...x, area: id, pick: null })); });
       for (const id of ['ged', 'rank-c']) { m.on('mouseenter', id, () => { m.getCanvas().style.cursor = 'pointer'; }); m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; }); }
       const pop = new maplibregl.Popup({ closeButton: false, offset: 10 });
-      for (const id of ['st', 'fac', 'ged']) {
-        m.on('mouseenter', id, (e) => { m.getCanvas().style.cursor = 'pointer'; const pr = e.features[0].properties; pop.setLngLat(e.lngLat).setText(pr.m ? `${pr.n} (${pr.m})` : pr.n).addTo(m); });
-        m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; pop.remove(); });
+      const lab = (pr) => (pr.m ? `Stasiun ${pr.n} (${pr.m})` : pr.h ? 'Halte ' + pr.n : pr.n);
+      for (const id of ['st', 'fac', 'ged', 'halte']) {
+        m.on('mouseenter', id, (e) => { m.getCanvas().style.cursor = 'pointer'; if (!mobile()) pop.setLngLat(e.lngLat).setText(lab(e.features[0].properties)).addTo(m); });
+        m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; if (!mobile()) pop.remove(); });
       }
+      // HP: ketuk titik untuk melihat namanya
+      const tap = new maplibregl.Popup({ closeButton: false, offset: 12, maxWidth: '240px' });
+      for (const id of ['st', 'fac', 'halte']) m.on('click', id, (e) => { if (mobile() && !pickRef.current) tap.setLngLat(e.features[0].geometry.coordinates).setText(lab(e.features[0].properties)).addTo(m); });
       m.on('click', 'kec-fill', (e) => { if (pickRef.current || stepRef.current !== 3 || m.queryRenderedFeatures(e.point, { layers: ['ged', 'rank-c'] }).length) return; const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, area: id, pick: null })); });
       mapEl.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       ready.current = true; setTick((t) => t + 1);
@@ -294,15 +334,8 @@ export default function App() {
     m.getSource('route')?.setData({ type: 'FeatureCollection', features: feats });
     const ring = step === 4 && sel ? [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [Array.from({ length: 65 }, (_, i) => { const a = (i / 64) * 2 * Math.PI; return [sel.c.lon + (Math.cos(a) / 110.57) / Math.cos((sel.c.lat * Math.PI) / 180), sel.c.lat + Math.sin(a) / 110.57]; })] } }] : [];
     m.getSource('ring')?.setData({ type: 'FeatureCollection', features: ring });
-    if (step === 4 && sel) {
-      Promise.all([loadLazy('sekolah.json'), loadLazy('faskes.json')]).then(([sc, fk]) => {
-        const near = (x, y, km) => hav(sel.c.lon, sel.c.lat, x, y) <= km;
-        const fe = [...sc.filter((s) => s[2] < 4 && near(s[0], s[1], 1)).map((s) => ({ type: 'Feature', properties: { t: 'sekolah', n: `${s[3]} (${JEN[s[2]]})` }, geometry: { type: 'Point', coordinates: [s[0], s[1]] } })),
-          ...fk.filter((s) => s[2] < 2 && near(s[0], s[1], 2)).map((s) => ({ type: 'Feature', properties: { t: 'faskes', n: s[3] }, geometry: { type: 'Point', coordinates: [s[0], s[1]] } }))];
-        m.getSource('fac')?.setData({ type: 'FeatureCollection', features: fe });
-      });
-    } else m.getSource('fac')?.setData({ type: 'FeatureCollection', features: [] });
-  }, [D, p, step, areas, gedung, tick, lay.gedung, lay.lahan, picking]);
+    m.getSource('fac')?.setData(fc(fas.filter((f) => lay[FAS[f.k].g]).map((f) => pt(f.lon, f.lat, { k: f.k, n: f.n, pr: f.pr }))));
+  }, [D, p, step, areas, gedung, tick, lay.gedung, lay.lahan, lay.sekolah, lay.kesehatan, fas, picking]);
 
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
@@ -310,7 +343,7 @@ export default function App() {
     if (lay.KRL) on.push(['!', ['in', ['get', 'm'], ['literal', ['MRT', 'LRT']]]]);
     const flt = on.length ? ['any', ...on] : ['==', ['get', 'm'], '-'];
     for (const id of ['st', 'st-lab']) if (m.getLayer(id)) m.setFilter(id, flt);
-    if (lay.halte) loadLazy('halte.json').then((h) => m.getSource('halte')?.setData({ type: 'FeatureCollection', features: h.map((x) => ({ type: 'Feature', properties: { n: x[2] }, geometry: { type: 'Point', coordinates: [x[0], x[1]] } })) }));
+    if (lay.halte) loadLazy('halte.json').then((h) => m.getSource('halte')?.setData({ type: 'FeatureCollection', features: h.map((x) => ({ type: 'Feature', properties: { n: x[2], h: 1 }, geometry: { type: 'Point', coordinates: [x[0], x[1]] } })) }));
     else m.getSource('halte')?.setData({ type: 'FeatureCollection', features: [] });
   }, [lay, tick]);
 
@@ -319,13 +352,16 @@ export default function App() {
   const padding = () => {
     if (!mobile()) return { top: 60, bottom: 60, left: 480, right: 60 };
     if (mode === 'map') return { top: 70, bottom: (document.querySelector('.carousel')?.offsetHeight || 190) + 12, left: 30, right: 30 };
+    if (mode === 'explore') return { top: 70, bottom: (document.querySelector('.xcard')?.offsetHeight || 170) + 16, left: 24, right: 24 };
     if (mode === 'sheet') return { top: 40, bottom: Math.min((document.querySelector('.panel')?.offsetHeight || 300) + 12, (stageEl.current?.clientHeight || innerHeight) - 120), left: 30, right: 30 };
     return { top: 30, bottom: 30, left: 30, right: 30 };
   };
   useEffect(() => {
     const m = map.current; if (!m || !ready.current || picking) return;
     const tm = setTimeout(() => { m.resize(); const pad = padding();
+    if (step === 4 && sel && mode === 'explore') { const dx = 1 / 110.57 / Math.cos((sel.c.lat * Math.PI) / 180), dy = 1 / 110.57; m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.fitBounds([[sel.c.lon - dx, sel.c.lat - dy], [sel.c.lon + dx, sel.c.lat + dy]], { padding: pad, duration: 800 }); return; }
     if (step === 4 && sel) { m.flyTo({ center: [sel.c.lon, sel.c.lat], zoom: 14.2, padding: pad, duration: 900 }); return; }
+    if (mode === 'explore' && ar) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.fitBounds([[ar.a.bb[0], ar.a.bb[1]], [ar.a.bb[2], ar.a.bb[3]]], { padding: pad, duration: 800 }); return; }
     const pts = [];
     if (step >= 3 && ar) { pts.push([ar.a.bb[0], ar.a.bb[1]], [ar.a.bb[2], ar.a.bb[3]]); }
     else if (step === 3) cocok.slice(0, 6).forEach((r) => pts.push(r.a.anc));
@@ -338,7 +374,7 @@ export default function App() {
   }, [step, p.area, p.pick, p.kantor, p.pasangan, p.adaP, tick, p.maxMenit, mode, picking]);
 
   /* ---------- nav & lembar bawah ---------- */
-  const go = useCallback((n, sb = 0) => { setStep(n); setSub(sb); setSec4(null); setMaxStep((m) => Math.max(m, n)); setPicking(null); bodyEl.current?.scrollTo(0, 0); }, []);
+  const go = useCallback((n, sb = 0) => { setStep(n); setSub(sb); setSec4(null); setView4('ringkas'); setMaxStep((m) => Math.max(m, n)); setPicking(null); bodyEl.current?.scrollTo(0, 0); }, []);
   const canNext = step === 1 ? !!p.kantor && (!p.adaP || !!p.pasangan) : true;
   useEffect(() => { bodyEl.current?.scrollTo(0, 0); }, [sub]);
   // langkah 3: area terbaik langsung terpilih agar peta & contoh gedung langsung tampil
@@ -397,7 +433,7 @@ export default function App() {
     if (isMob && step === 1 && picking === 'pasangan') { startPick('kantor'); return true; }
     if (step === 2) { if (sub) setSub(sub - 1); else go(1); return true; }
     if (step === 3) { if (isMob && view3 === 'daftar') setView3('peta'); else go(2, 2); return true; }
-    if (step === 4) { go(3); return true; }
+    if (step === 4) { if (isMob && view4 === 'peta') setView4('ringkas'); else go(3); return true; }
     return false;
   };
   useEffect(() => {
@@ -515,7 +551,7 @@ export default function App() {
     </div>
     <div className="stepline"><div className="row between"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span>{step === 3 && isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}{isMob && (step === 2 || step === 4) && <Info title={'Langkah ' + step + ' · ' + NAMES[step - 1]}>{step === 2 ? info2 : info4}</Info>}</div><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
   </>);
-  let body, foot, popup = null, popup2 = null;
+  let body, foot, popup = null, popup2 = null, ajuBtn = null;
   if (step === 1) {
     body = <>
       <Head t="Di mana Anda bekerja?" info="Langkah 1 · Kantor">{info1}</Head>
@@ -679,9 +715,11 @@ export default function App() {
       <nav className="menu4" aria-label="Detail solusi">{Object.entries(SEC4).map(([k, [t, d]]) => <button key={k} onClick={() => setSec4(k)}><span><b>{t}</b><small>{d}</small></span><i aria-hidden="true">›</i></button>)}</nav>
       {x4ok}
     </>;
+    ajuBtn = aju.s === 'ok' ? (fb.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Selesai · {aju.ref}</button> : <button className="btn" onClick={() => setAjuOpen(true)}>Lengkapi masukan →</button>)
+      : <button className="btn" onClick={() => setAjuOpen(true)} disabled={!rek}>Ajukan minat (simulasi)</button>;
+    // HP: ringkasan → jelajahi lokasi di peta → ajukan minat
     foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke area">←</button>
-      {aju.s === 'ok' ? (fb.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Selesai · {aju.ref}</button> : <button className="btn" onClick={() => setAjuOpen(true)}>Lengkapi masukan →</button>)
-        : <button className="btn" onClick={() => setAjuOpen(true)} disabled={!rek}>Ajukan minat (simulasi)</button>}</>;
+      {isMob && aju.s !== 'ok' ? <button className="btn" onClick={() => setView4('peta')}>Jelajahi lokasi di peta →</button> : ajuBtn}</>;
     if (sec4 && SEC4[sec4]) popup2 = <Modal title={SEC4[sec4][0]} onClose={() => setSec4(null)}>{SEC4[sec4][2]}</Modal>;
     const hkx = rek ? biayaHunikita(p, rek) : null;
     popup = ajuOpen && rek && <Modal title={aju.s === 'ok' ? 'Pengajuan tercatat' : 'Ajukan minat (simulasi)'} onClose={() => setAjuOpen(false)}>
@@ -746,6 +784,24 @@ export default function App() {
           {cocok.length === 0 && !ar && <div className="ccard">Belum ada area dalam {p.maxMenit} menit. Ketuk <b>+</b> untuk menaikkan batas waktu tempuh.</div>}
         </div>
       </div>}
+      {mode === 'explore' && ar && <>
+        <div className="mtop"><button className="btn ghost sm" onClick={() => setView4('ringkas')} aria-label="Kembali ke ringkasan">←</button><span className="grow">Langkah 4 dari 4 · <b>Jelajahi lokasi</b></span>
+          <Info title="Jelajahi lokasi"><ul>
+            <li>Geser dan perbesar peta untuk melihat lingkungan {sel ? (isLahan(sel.c) ? 'lahan' : 'gedung') + ' contoh' : 'area'}. Ketuk ikon untuk melihat nama tempat.</li>
+            <li><b>Pendidikan</b> (cokelat): TK/PAUD, SD, SMP, SMA/SMK. <b>Kesehatan</b> (merah): H = rumah sakit, + = puskesmas, + putih = klinik/dokter. Lingkaran = stasiun, titik abu-abu = halte.</li>
+            <li>{sel ? 'Sekolah ≤1 km dan fasilitas kesehatan ≤2 km dari titik contoh (lingkaran putus-putus = 1 km).' : 'Fasilitas di dalam kecamatan. Pilih gedung/lahan contoh di langkah 3 untuk melihat jaraknya.'} Data OpenStreetMap, bisa belum lengkap.</li>
+            <li>Ikon kompas mengembalikan peta ke arah utara.</li></ul></Info></div>
+        <div className="xcard">
+          <div className="hd"><span className="grow"><b>{sel ? sel.c.nama : 'Kec. ' + ar.a.nama}</b> <small className="mut">Jakarta {ar.a.kota}</small></span></div>
+          {rek && <p>{rek.k} · {rek.n} · <b>{rp(biayaHunikita(p, rek).total)}</b>/bln · ±{Math.round(trip.menit)} mnt ke kantor</p>}
+          <div className="chips hs xchips">
+            {[['sekolah', `Sekolah ${SK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['kesehatan', `Kesehatan ${FK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['halte', 'Halte TJ'], ['gedung', 'Gedung'], ['lahan', 'Lahan']].map(([k, l]) =>
+              <button key={k} aria-pressed={lay[k]} onClick={() => setLay((x) => ({ ...x, [k]: !x[k] }))}>{l}</button>)}
+          </div>
+          <div className="row mfoot"><button className="btn ghost" style={{ flex: 'none' }} onClick={() => setView4('ringkas')}>Ringkasan</button>{ajuBtn}</div>
+        </div></>}
+      <button className="north" ref={northEl} onClick={() => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 500 })} aria-label="Arahkan peta ke utara" title="Arah utara">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 16 12h-8z" fill="#d40000" /><path d="M12 22 8 12h8z" fill="#8b95a5" /></svg><small>U</small></button>
       {picking && <div className="picker" style={{ '--py': py + 'px' }}>
         <div className="ptop">{!(isMob && step === 1) && <button className="btn ghost sm" onClick={() => setPicking(null)}>← Batal</button>}<Search bare label={'Cari kantor ' + (picking === 'kantor' ? 'Anda' : 'pasangan')} onPick={flyPick} /></div>
         <span className="cdot" /><div className="cpin" dangerouslySetInnerHTML={{ __html: pinSvg(picking === 'kantor' ? '#0e5a88' : '#c48a00', picking === 'kantor' ? 'K' : 'P') }} />
@@ -767,7 +823,7 @@ export default function App() {
         <button className="ltog" onClick={() => setLegend(!legend)} aria-expanded={legend} aria-label="Keterangan peta">
           <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 1 6.5 10 11l9-4.5L10 2Zm-6.6 7.7L1 11l9 4.5 9-4.5-2.4-1.3L10 12.6 3.4 9.7Z" fill="currentColor" /></svg></button>
         <div className="lbody">
-          {[['MRT', 'MRT', MODA_COL.MRT], ['KRL', 'KRL', MODA_COL.KRL], ['LRT', 'LRT', MODA_COL.LRT], ['gedung', 'Gedung contoh', '#121418', 2], ['lahan', 'Lahan kosong (ilustratif)', '#3d9a39', 'lhn'], ['halte', 'Halte TransJakarta', '#5b6270']].map(([k, l, c, r]) => (
+          {[['MRT', 'MRT', MODA_COL.MRT], ['KRL', 'KRL', MODA_COL.KRL], ['LRT', 'LRT', MODA_COL.LRT], ['gedung', 'Gedung contoh', '#121418', 2], ['lahan', 'Lahan kosong (ilustratif)', '#3d9a39', 'lhn'], ...(step === 4 ? [['sekolah', 'Sekolah', '#8a4f12', 3], ['kesehatan', 'Faskes', '#d40000', 3]] : []), ['halte', 'Halte TransJakarta', '#5b6270']].map(([k, l, c, r]) => (
             <label key={k}><input type="checkbox" checked={lay[k]} onChange={(e) => setLay((x) => ({ ...x, [k]: e.target.checked }))} /><i style={{ background: c, ...(r === 'lhn' ? { transform: 'rotate(45deg) scale(.8)' } : r ? { borderRadius: r } : {}) }} />{l}</label>))}
           <span className="lsw"><i style={{ background: '#0b7a7d', opacity: 0.4, borderRadius: 2 }} />Area cocok</span>
         </div>
