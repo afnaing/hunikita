@@ -538,3 +538,6 @@ input[type=range]{width:100%;accent-color:var(--brand);height:30px}
 @media(max-width:380px){.opsi.multi{grid-template-columns:1fr}}
 .anak span{white-space:nowrap;min-width:62px}
 .anak span{font-size:13px;width:auto}
+/* v12: isian wajib */
+.fld.bad input,.seg.bad{border-color:#c62828;box-shadow:0 0 0 2px rgba(198,40,40,.15)}
+.fld .note{margin:3px 0 0}
