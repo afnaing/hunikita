@@ -34,12 +34,12 @@ export default function Kebijakan() {
           <p><b>Sasaran:</b> pekerja di Jakarta Selatan berpenghasilan Rp 12–15 juta per bulan, usia 25–45 tahun. <b>Early adopter:</b> karyawan perantau 25–35 tahun, sudah berkeluarga, masih mengontrak di Jakarta Selatan.</p>
           <p><b>Ide:</b> subsidi pemerintah untuk hunian layak — memanfaatkan lahan kosong dan mengalihfungsikan gedung perkantoran atau bangunan berokupansi rendah menjadi hunian. Pekerja tetap bekerja di Jakarta Selatan; huniannya boleh di mana saja di DKI selama waktu tempuhnya pendek.</p>
         </Card>
-        <Card id="cara" no="3" t="Cara memakai HUNIKITA" s="Kantor → Profil → Area → Solusi" c="green">
+        <Card id="cara" no="3" t="Cara memakai HUNIKITA" s="Profil → Kantor → Area → Solusi" c="green">
           <ol className="steps4">
-            <li><b>Kantor.</b> Cari atau ketuk lokasi kantor (dan kantor pasangan bila ada).</li>
-            <li><b>Profil.</b> Status, anak dan jenjangnya (termasuk batita/balita), penghasilan, tempat tinggal sekarang (sewa, KPR, atau keluarga), waktu tempuh, moda.</li>
+            <li><b>Profil.</b> Status (dan apakah pasangan juga bekerja), anak dan jenjangnya (termasuk batita/balita), penghasilan, tempat tinggal sekarang (sewa, KPR, atau keluarga), waktu tempuh, moda.</li>
+            <li><b>Kantor.</b> Cari atau geser peta ke lokasi kantor (lalu kantor pasangan bila ada).</li>
             <li><b>Area.</b> Kecamatan di DKI diurutkan berdasarkan waktu tempuh, stasiun, fasilitas sesuai anak, dan potensi pasokan. Gedung contoh hanya opsi.</li>
-            <li><b>Solusi.</b> Skema yang memenuhi syarat, biaya per bulan, waktu tempuh, perbandingan, dokumen, alur pendaftaran, lalu ajukan minat.</li>
+            <li><b>Solusi.</b> Skema yang memenuhi syarat, biaya per bulan, waktu tempuh, perbandingan, dokumen, alur pendaftaran; jelajahi lokasi dan fasilitas sekitar di peta, lalu ajukan minat.</li>
           </ol>
         </Card>
         <Card id="skema" no="4" t="Tiga skema" s="Sewa, sewa-beli, milik bersubsidi">
@@ -115,7 +115,7 @@ export default function Kebijakan() {
         </Card>
         <Card id="bantuan" no="11" t="Bantuan" s="Pertanyaan yang sering muncul" c="green">
           <dl className="faq">
-            <dt>Kantor saya tidak ketemu di pencarian.</dt><dd>Ketik nama gedung atau jalan, atau tekan <b>Pilih di peta</b> lalu geser peta sampai pin tepat di kantor (di HP, langkah 1 langsung berupa peta).</dd>
+            <dt>Kantor saya tidak ketemu di pencarian.</dt><dd>Ketik nama gedung atau jalan, atau tekan <b>Pilih di peta</b> lalu geser peta sampai pin tepat di kantor (di HP, langkah 2 langsung berupa peta).</dd>
             <dt>Kenapa skema B/C "tidak memenuhi"?</dt><dd>Skema C hanya untuk MBR (≤ Rp 12 jt lajang / Rp 14 jt menikah). B dan C hanya untuk yang belum punya rumah. Pemilik KPR tetap bisa memakai Skema A (sewa).</dd>
             <dt>Area yang saya mau tidak muncul.</dt><dd>Naikkan <b>waktu tempuh maksimal</b> di langkah Area, atau ketuk wilayahnya di peta.</dd>
             <dt>Waktu tempuhnya terasa tidak tepat.</dt><dd>Waktu tempuh dihitung kasar dari jarak garis lurus dan kecepatan rata-rata, bukan rute sebenarnya.</dd>
