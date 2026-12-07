@@ -12,7 +12,7 @@ const BLANK = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background'
 const MODA_COL = { MRT: '#0a5cff', KRL: '#e6261f', LRT: '#ffb400' };
 const KH = ['Keamanan & struktur gedung', 'Ukuran unit', 'Status kepemilikan', 'Sekolah & lingkungan', 'Parkir', 'Proses seleksi penghuni', 'Biaya pengelolaan (IPL)', 'Cicilan rumah lama', 'Lainnya'];
 const PRIO = ['Dekat kantor', 'Biaya paling murah', 'Unit lebih luas', 'Bisa jadi milik'];
-const PASOKAN = ['Gedung alih fungsi', 'Bangunan baru di lahan kosong', 'Sama saja'];
+const PASOKAN = [['Gedung alih fungsi', 'Gedung alih fungsi', 'Lebih cepat siap, dekat pusat kota'], ['Bangunan baru di lahan kosong', 'Bangunan baru di lahan kosong', 'Lebih lama dibangun, unit bisa lebih banyak'], ['Sama saja', 'Sama saja']];
 const NAMES = ['Profil', 'Kantor', 'Area', 'Solusi'];
 const HUNIAN = [['sewa', 'Sewa/kos'], ['kpr', 'KPR/milik'], ['keluarga', 'Keluarga']];
 const MODA = [['transit', 'Transum'], ['motor', 'Motor'], ['mobil', 'Mobil']];
@@ -162,6 +162,17 @@ const Num = ({ id, label, value, onChange, step = 0.1, unit }) => (
   <div className="fld"><label className="lab" htmlFor={id}>{label}</label>
     <div className="unit"><input id={id} type="number" min="0" step={step} inputMode="decimal" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} />{unit && <span>{unit}</span>}</div></div>
 );
+
+/* ---------------- kuesioner masukan ---------------- */
+const Tanya = ({ n, t, hint, opsional, done, children }) => (
+  <fieldset className={'q' + (done ? ' done' : '')}><legend><i aria-hidden="true">{done ? '✓' : n}</i><span>{t}{opsional ? <em> (opsional)</em> : ' *'}{hint && <small>{hint}</small>}</span></legend>{children}</fieldset>
+);
+const Pilih = ({ items, value, onPick, multi }) => (
+  <div className={'opsi' + (multi ? ' multi' : '')} role={multi ? 'group' : 'radiogroup'}>{items.map(([v, l, d]) => { const on = multi ? value.includes(v) : value === v; return (
+    <button key={v} type="button" role={multi ? 'checkbox' : 'radio'} aria-checked={on} onClick={() => onPick(v)}><i aria-hidden="true" /><span>{l}{d && <small>{d}</small>}</span></button>); })}</div>
+);
+const LIKERT = ['Tidak mau', 'Kurang mau', 'Ragu-ragu', 'Mau', 'Sangat mau'];
+const BIAYA = [['<2', '< Rp 2 jt'], ['2-3', 'Rp 2–3 jt'], ['3-4', 'Rp 3–4 jt'], ['4-5', 'Rp 4–5 jt'], ['>5', '> Rp 5 jt']];
 
 /* ---------------- popup ---------------- */
 function Modal({ title, onClose, children }) {
@@ -497,14 +508,15 @@ export default function App() {
     setAju({ s: 'ok', ref, msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : '' });
   };
   const kirimMasukan = async () => {
-    const kurang = [!f.minat && 'tingkat minat', !f.pasokan && 'pilihan gedung/lahan', !f.prioritas && 'hal paling penting', !f.maks && 'biaya maksimal', !f.khawatir.length && 'kekhawatiran', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya'].filter(Boolean);
+    const kurang = [!f.minat && 'no. 1', !f.pasokan && 'no. 2', !f.prioritas && 'no. 3', !f.maks && 'no. 4', !f.khawatir.length && 'no. 5', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya', !f.skema && 'no. 6'].filter(Boolean);
     if (kurang.length) { setFb({ s: 'err', msg: 'Lengkapi dulu: ' + kurang.join(', ') + '.' }); return; }
     if (!emailOk) { setFb({ s: 'err', msg: 'Format email belum benar.' }); return; }
     const kh = f.khawatir.map((k) => (k === 'Lainnya' && f.khLain.trim() ? 'Lainnya: ' + f.khLain.trim() : k)).join('; ');
     setFb({ s: 'busy', msg: '' });
-    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, skema_pilihan: f.skema || rek?.k || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
+    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, skema_pilihan: f.skema || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
     setFb({ s: 'ok', msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : 'Terima kasih, masukan Anda tersimpan.' });
   };
+  const jawab = [f.minat, f.pasokan, f.prioritas, f.maks, f.khawatir.length && (!f.khawatir.includes('Lainnya') || f.khLain.trim()), f.skema].filter(Boolean).length;
   const reset = () => { setAjuOpen(false); setView3('peta'); setP({ ...P0 }); setF(F0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
 
   if (!D) return <div className="stage"><div style={{ padding: 30 }} className="mut">Memuat peta dan data…</div></div>;
@@ -559,7 +571,7 @@ export default function App() {
       {p.status === 'menikah' && <label className="check"><input type="checkbox" checked={p.adaP} onChange={(e) => up({ adaP: e.target.checked })} /> Pasangan juga bekerja</label>}
       <div className="kv"><span className="lab">Anak</span>
         <div className="row stepper"><button className="btn ghost sm" aria-label="Kurangi anak" onClick={() => up({ anak: p.anak.slice(0, -1), tipe: null })}>−</button><b>{p.anak.length}</b><button className="btn ghost sm" aria-label="Tambah anak" onClick={() => p.anak.length < 5 && up({ anak: [...p.anak, 'Balita'], tipe: null })}>+</button></div></div>
-      {p.anak.length > 0 && <div className="anaks">{p.anak.map((j, i) => <select key={i} aria-label={'Usia anak ' + (i + 1)} value={j} onChange={(e) => up({ anak: p.anak.map((x, k) => (k === i ? e.target.value : x)) })}>{ANAK.map((x) => <option key={x.k} value={x.k}>{x.l}</option>)}</select>)}</div>}
+      {p.anak.length > 0 && <div className="anaks">{p.anak.map((j, i) => <label key={i} className="anak"><span>Anak ke-{i + 1}</span><select aria-label={'Usia anak ke-' + (i + 1)} value={j} onChange={(e) => up({ anak: p.anak.map((x, k) => (k === i ? e.target.value : x)) })}>{ANAK.map((x) => <option key={x.k} value={x.k}>{x.l}</option>)}</select></label>)}</div>}
     </>, <>
       <div className="f"><div className="row between"><label className="lab" htmlFor="inc">Penghasilan rumah tangga</label><span className="val">Rp {p.inc.toLocaleString('id-ID')} jt/bln <span className={'tag ' + (p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[0]}>{(p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[1]}</span></span></div>
         <input id="inc" type="range" min="6" max="25" step="0.5" value={p.inc} onChange={(e) => up({ inc: +e.target.value })} /></div>
@@ -745,22 +757,26 @@ export default function App() {
           <button className="btn wide" onClick={reset}>Mulai simulasi baru</button>
           <button className="btn ghost wide" onClick={() => setAjuOpen(false)}>Tutup</button>
         </> : <div className="fbk">
-          <h4>Bantu kami menguji ide ini <span className="mut">· ±30 detik</span></h4>
-          <div className="f"><span className="lab">Seberapa mau Anda tinggal di gedung kantor yang dialihfungsikan menjadi hunian? *</span>
-            <div className="likert">{[1, 2, 3, 4, 5].map((i) => <button key={i} aria-pressed={f.minat === i} onClick={() => setF({ ...f, minat: i })}>{i}</button>)}</div>
-            <div className="row note" style={{ justifyContent: 'space-between' }}><span>Sama sekali tidak</span><span>Sangat mau</span></div></div>
-          <div className="f"><span className="lab">Bila harus memilih, Anda lebih suka tinggal di… *</span><div className="chips">{PASOKAN.map((k) => <button key={k} aria-pressed={f.pasokan === k} onClick={() => setF({ ...f, pasokan: k })}>{k}</button>)}</div>
-            <p className="note">Gedung alih fungsi lebih cepat siap dan dekat pusat kota; bangunan baru di lahan kosong lebih lama dibangun tetapi unitnya bisa lebih banyak.</p></div>
-          <div className="f"><span className="lab">Skema yang paling Anda pilih</span><div className="chips">{[['A', 'A. Sewa'], ['B', 'B. Sewa-beli'], ['C', 'C. Milik subsidi'], ['-', 'Tidak ada']].map(([k, l]) => <button key={k} aria-pressed={(f.skema || rek?.k) === k} onClick={() => setF({ ...f, skema: k })}>{l}</button>)}</div></div>
-          <div className="f"><span className="lab">Yang paling penting bagi Anda *</span><div className="chips">{PRIO.map((k) => <button key={k} aria-pressed={f.prioritas === k} onClick={() => setF({ ...f, prioritas: k })}>{k}</button>)}</div></div>
-          <Uang id="maks" label="Biaya hunian maksimal yang sanggup dibayar *" value={f.maks} onChange={(v) => setF({ ...f, maks: v })} />
-          <div className="f"><span className="lab">Kekhawatiran terbesar * <span className="mut">(boleh lebih dari satu)</span></span><div className="chips">{KH.map((k) => <button key={k} aria-pressed={f.khawatir.includes(k)} onClick={() => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })}>{k}</button>)}</div>
-            {f.khawatir.includes('Lainnya') && <input type="text" aria-label="Kekhawatiran lainnya" placeholder="Tulis kekhawatiran Anda" maxLength={200} value={f.khLain} onChange={(e) => setF({ ...f, khLain: e.target.value })} style={{ marginTop: 8 }} />}</div>
-          <div className="f"><label className="lab" htmlFor="kom">Komentar atau saran</label><textarea id="kom" maxLength={1000} value={f.kom} onChange={(e) => setF({ ...f, kom: e.target.value })} /></div>
-          <div className="f"><label className="lab" htmlFor="nm">Inisial <span className="mut">(opsional)</span></label><input id="nm" type="text" maxLength={20} autoComplete="off" value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} /></div>
+          <h4>Bantu kami menguji ide ini <span className="mut">· ±1 menit</span></h4>
+          <p className="note qprog">{jawab} dari 6 pertanyaan wajib terjawab</p>
+          <Tanya n={1} done={!!f.minat} t="Seberapa mau Anda tinggal di gedung kantor yang dialihfungsikan menjadi hunian?">
+            <div className="likert">{LIKERT.map((l, i) => <button key={i} type="button" aria-pressed={f.minat === i + 1} onClick={() => setF({ ...f, minat: i + 1 })}><b>{i + 1}</b><small>{l}</small></button>)}</div></Tanya>
+          <Tanya n={2} done={!!f.pasokan} t="Bila harus memilih, Anda lebih suka tinggal di mana?">
+            <Pilih items={PASOKAN} value={f.pasokan} onPick={(v) => setF({ ...f, pasokan: v })} /></Tanya>
+          <Tanya n={3} done={!!f.prioritas} t="Mana yang paling penting bagi Anda?">
+            <Pilih items={PRIO.map((k) => [k, k])} value={f.prioritas} onPick={(v) => setF({ ...f, prioritas: v })} /></Tanya>
+          <Tanya n={4} done={!!f.maks} t="Berapa biaya hunian per bulan yang sanggup Anda bayar?" hint={`Cicilan/sewa + IPL. Sebagai acuan: rencana HUNIKITA Anda ±${rp(biayaHunikita(p, rek).total)}, ${p.hunian === 'keluarga' ? 'kontribusi' : 'biaya'} sekarang ${rp(p.sewa * 1e6)}.`}>
+            <Pilih items={BIAYA} value={f.maks} onPick={(v) => setF({ ...f, maks: v })} /></Tanya>
+          <Tanya n={5} done={!!f.khawatir.length && (!f.khawatir.includes('Lainnya') || !!f.khLain.trim())} t="Apa kekhawatiran terbesar Anda?" hint="Boleh pilih lebih dari satu.">
+            <Pilih multi items={KH.map((k) => [k, k])} value={f.khawatir} onPick={(k) => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })} />
+            {f.khawatir.includes('Lainnya') && <input type="text" aria-label="Kekhawatiran lainnya" placeholder="Tulis kekhawatiran Anda" maxLength={200} value={f.khLain} onChange={(e) => setF({ ...f, khLain: e.target.value })} style={{ marginTop: 8 }} />}</Tanya>
+          <Tanya n={6} done={!!f.skema} t="Skema mana yang paling Anda pilih?" hint={rek ? `Rekomendasi untuk Anda: ${rek.k} · ${rek.n}.` : ''}>
+            <Pilih items={[['A', 'A · Sewa terjangkau'], ['B', 'B · Sewa-beli'], ['C', 'C · Milik bersubsidi'], ['-', 'Belum ada yang cocok']]} value={f.skema} onPick={(v) => setF({ ...f, skema: v })} /></Tanya>
+          <details className="qmore"><summary>Komentar & inisial <span className="mut">(opsional)</span></summary>
+            <div className="f"><label className="lab" htmlFor="kom">Komentar atau saran</label><textarea id="kom" maxLength={1000} value={f.kom} onChange={(e) => setF({ ...f, kom: e.target.value })} /></div>
+            <div className="f"><label className="lab" htmlFor="nm">Inisial</label><input id="nm" type="text" maxLength={20} autoComplete="off" value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} /></div></details>
           <div className="hp" aria-hidden="true"><input tabIndex={-1} value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} /></div>
           {fb.s === 'err' && <p className="errmsg">{fb.msg}</p>}
-          <p className="note">Bertanda * wajib diisi.</p>
           <div className="row mfoot"><button className="btn" onClick={kirimMasukan} disabled={fb.s === 'busy'}>{fb.s === 'busy' ? 'Mengirim…' : 'Kirim masukan'}</button></div>
         </div>}
       </>}

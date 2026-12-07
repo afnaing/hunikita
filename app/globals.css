@@ -508,3 +508,33 @@ input[type=range]{width:100%;accent-color:var(--brand);height:30px}
  .mbody{font-size:13px}
 }
 .intro{margin:0 0 6px}
+
+/* ---------- v11: daftar anak, input Rp di popup, kuesioner ---------- */
+.anaks{display:grid;gap:6px;margin:4px 0 8px}
+.anak{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--mut)}
+.anak select{width:100%}
+.mbody .unit.rp input{padding-left:36px}.mbody .unit.rp b{left:10px;font-size:13px}
+.qprog{margin:0 0 6px}
+.q{border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;margin:0 0 10px;min-width:0}
+.q.done{border-color:color-mix(in srgb,var(--brand) 45%,var(--line))}
+.q legend{display:flex;gap:8px;align-items:flex-start;padding:0;margin:0 0 8px;float:left;width:100%;font-weight:700;font-size:13.5px;line-height:1.35}
+.q legend+*{clear:both}
+.q legend i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--ink);font-style:normal;font-size:12px;font-weight:800}
+.q.done legend i{background:var(--brand);color:#fff}
+.q legend em{font-style:normal;font-weight:600;color:var(--mut)}
+.q legend small{display:block;font-weight:500;color:var(--mut);font-size:12px;margin-top:2px}
+.opsi{display:grid;gap:6px}
+.opsi.multi{grid-template-columns:1fr 1fr}
+.opsi button{display:flex;align-items:flex-start;gap:8px;text-align:left;min-height:38px;padding:8px 10px;border:1px solid var(--kecs);border-radius:10px;background:#fff;cursor:pointer;font-size:13px;font-weight:600;line-height:1.3}
+.opsi button i{flex:none;width:16px;height:16px;margin-top:1px;border:2px solid var(--kecs);border-radius:50%;background:#fff}
+.opsi.multi button i{border-radius:4px}
+.opsi button small{display:block;font-weight:500;color:var(--mut);font-size:11.5px;margin-top:1px}
+.opsi button[aria-checked=true]{border-color:var(--brand);background:var(--tint)}
+.opsi button[aria-checked=true] i{border-color:var(--brand);background:var(--brand);box-shadow:inset 0 0 0 2px #fff}
+.likert button{min-height:54px;display:grid;place-items:center;align-content:center;gap:2px;padding:4px 2px;font-size:16px}
+.likert button small{font-size:10px;font-weight:600;line-height:1.15;color:var(--mut)}
+.likert button[aria-pressed=true] small{color:#fff}
+.qmore{margin:4px 0 6px}.qmore summary{cursor:pointer;font-weight:700;font-size:13.5px;padding:6px 0}
+@media(max-width:380px){.opsi.multi{grid-template-columns:1fr}}
+.anak span{white-space:nowrap;min-width:62px}
+.anak span{font-size:13px;width:auto}
