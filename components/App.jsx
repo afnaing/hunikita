@@ -12,10 +12,11 @@ const BLANK = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background'
 const MODA_COL = { MRT: '#0a5cff', KRL: '#e6261f', LRT: '#ffb400' };
 const KH = ['Keamanan & struktur gedung', 'Ukuran unit', 'Status kepemilikan', 'Sekolah & lingkungan', 'Parkir', 'Proses seleksi penghuni', 'Biaya pengelolaan (IPL)', 'Cicilan rumah lama', 'Lainnya'];
 const PRIO = ['Dekat kantor', 'Biaya paling murah', 'Unit lebih luas', 'Bisa jadi milik'];
+const PASOKAN = ['Gedung alih fungsi', 'Bangunan baru di lahan kosong', 'Sama saja'];
 const NAMES = ['Kantor', 'Profil', 'Area', 'Solusi'];
 const HUNIAN = [['sewa', 'Sewa/kos'], ['kpr', 'KPR/milik'], ['keluarga', 'Keluarga']];
 const MODA = [['transit', 'Transum'], ['motor', 'Motor'], ['mobil', 'Mobil']];
-const LAY0 = { MRT: true, KRL: true, LRT: true, gedung: true, halte: false };
+const LAY0 = { MRT: true, KRL: true, LRT: true, gedung: true, lahan: true, halte: false };
 const PROTO = <><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#ketentuan">Ketentuan</Link> · <Link href="/kebijakan#bantuan">Bantuan</Link></>;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -32,12 +33,21 @@ const boxImg = (col, s) => icon(s + 8, s + 8, (x) => {
   const rr = s * 0.27; x.beginPath(); x.moveTo(4 + rr, 4); x.arcTo(4 + s, 4, 4 + s, 4 + s, rr); x.arcTo(4 + s, 4 + s, 4, 4 + s, rr); x.arcTo(4, 4 + s, 4, 4, rr); x.arcTo(4, 4, 4 + s, 4, rr); x.closePath(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill();
   x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
 });
+/** penanda lahan kosong: belah ketupat hijau */
+const lhnImg = (col, s) => icon(s + 8, s + 8, (x) => {
+  const c = s / 2 + 4; x.beginPath(); x.moveTo(c, 4); x.lineTo(4 + s, c); x.lineTo(c, 4 + s); x.lineTo(4, c); x.closePath();
+  x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
+});
+const isLahan = (c) => c?.jenis === 'lahan';
+/** potensi unit lahan kosong: luas × KLB × efisiensi ÷ luas unit bruto (kecuali angka resmi dari sumber) */
+const unitLahan = (A, k) => (k.unitTetap ? k.unit : Math.round((k.luas * A.klbLahan * (A.efLahan / 100)) / A.luasUnitLahan / 10) * 10);
+const fmtM2 = (v) => (v >= 10000 ? (v / 10000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' ha' : Math.round(v).toLocaleString('id-ID') + ' m²');
 const fc = (features) => ({ type: 'FeatureCollection', features });
 const pt = (lon, lat, properties) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } });
 const Pin = ({ c, l }) => <span className="pin" dangerouslySetInnerHTML={{ __html: pinSvg(c, l) }} />;
 const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: ['SD'], inc: 13.5, hunian: 'sewa', sewa: 3.5, sewaLama: 0, tempuh: 55, moda: 'motor', tipe: null, skema: null, maxMenit: 45, area: null, pick: null, ping: null };
-const F0 = { minat: 0, skema: null, maks: '', prioritas: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '', email: '' };
+const F0 = { minat: 0, pasokan: '', skema: null, maks: '', prioritas: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '', email: '' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /** Posisi ujung pin pemilih relatif pusat peta. Desktop: tengah area di kanan panel. HP: tengah ruang peta yang terlihat (antara kotak cari dan kartu bawah). */
 const pinOff = () => {
@@ -55,10 +65,10 @@ function useData() {
   const [cfg, setCfg] = useState(null);
   useEffect(() => {
     const get = (f) => fetch('/data/' + f).then((r) => r.json());
-    Promise.all([get('kandidat.json'), get('stasiun.json'), get('kecamatan.geojson'), get('kota.geojson'), get('area.json'), get('mask.geojson')])
-      .then(([kand, st, kec, kota, area, mask]) => {
+    Promise.all([get('kandidat.json'), get('stasiun.json'), get('kecamatan.geojson'), get('kota.geojson'), get('area.json'), get('mask.geojson'), get('lahan.geojson').catch(() => null)])
+      .then(([kand, st, kec, kota, area, mask, lahan]) => {
         const kecF = { ...kec, features: kec.features.map((f) => ({ ...f, properties: { ...f.properties, id: slug(f.properties.nama) } })) };
-        setD({ kand, st, kec: kecF, kota, area, mask });
+        setD({ kand, st, kec: kecF, kota, area, mask, lahan });
       });
     // asumsi & kurasi kandidat dari Sheet: tidak menahan peta; diterapkan begitu tiba
     fetch('/api/config').then((r) => r.json()).catch(() => ({ sumber: 'bawaan' })).then(setCfg);
@@ -70,7 +80,9 @@ function useData() {
     const useSheet = c.kandidat && Object.keys(c.kandidat).length > 0;
     const all = d.kand.map((k) => {
       const s = useSheet ? c.kandidat[k.id] : null;
-      return { ...k, nama: (s && s.nama) || k.nama, catatan: s?.catatan || '', tampil: useSheet ? !!s?.tampil : k.tampil };
+      // lahan yang belum dimasukkan ke Sheet memakai pilihan bawaan
+      const tampil = useSheet && (s || !isLahan(k)) ? !!s?.tampil : k.tampil;
+      return { ...k, nama: (s && s.nama) || k.nama, catatan: s?.catatan || '', tampil, unit: isLahan(k) ? unitLahan(A, k) : k.unit };
     });
     const unit = Object.fromEntries(all.map((k) => [k.id, k.unit]));
     return { ...d, A, all, cand: all.filter((k) => k.tampil), unit, sumber: c.sumber };
@@ -178,6 +190,12 @@ export default function App() {
   const ar = areas.find((r) => r.a.id === p.area);
   const gedung = useMemo(() => (D && ar ? D.cand.filter((c) => ar.a.kand.includes(c.id)).map((c) => nilai(A, p, c)).sort((x, y) => y.skor - x.skor) : []), [D, A, ar, p]);
   const sel = gedung.find((r) => r.c.id === p.pick);
+  // jumlah semua kandidat di area (untuk potensi unit) dan yang ditampilkan sebagai contoh
+  const lhnId = (id) => id.startsWith('lw') || id.startsWith('lr') || id.startsWith('k-');
+  const nGed = ar ? ar.a.kand.filter((id) => !lhnId(id)).length : 0, nLhn = ar ? ar.a.kand.length - nGed : 0;
+  const cLhn = gedung.filter((g) => isLahan(g.c)).length;
+  const jumlahContoh = gedung.length === cLhn || !cLhn ? gedung.length + (cLhn ? ' lahan' : ' gedung') : `${gedung.length - cLhn} gedung, ${cLhn} lahan`;
+  const ketContoh = (c) => (isLahan(c) ? `Lahan ${fmtM2(c.luas)}${c.kurasi ? ' · ' + c.kep : ''}` : c.kep === 'pemerintah' ? 'Aset pemerintah' : 'Gedung swasta');
   const stIdx = useMemo(() => Object.fromEntries((D?.st || []).map((s) => [s[0], { lon: s[2], lat: s[3] }])), [D]);
   const kota = ar?.a.kota || 'Selatan';
   const sk = useMemo(() => skema(A, p, tipe, kota), [A, p, tipe, kota]);
@@ -209,6 +227,9 @@ export default function App() {
       m.addLayer({ id: 'kec-sel', type: 'line', source: 'kec', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#0e5a88', 'line-width': 3 } });
       m.addSource('st', { type: 'geojson', data: { type: 'FeatureCollection', features: D.st.map((s) => ({ type: 'Feature', properties: { n: s[0], m: s[1] }, geometry: { type: 'Point', coordinates: [s[2], s[3]] } })) } });
       for (const id of ['halte', 'fac', 'route', 'ring']) m.addSource(id, { type: 'geojson', data: empty });
+      m.addSource('lahan', { type: 'geojson', data: D.lahan || empty });
+      m.addLayer({ id: 'lahan-fill', type: 'fill', source: 'lahan', filter: ['in', ['get', 'id'], ['literal', []]], paint: { 'fill-color': '#4cb848', 'fill-opacity': ['case', ['==', ['get', 'id'], ''], 0.45, 0.25] } });
+      m.addLayer({ id: 'lahan-line', type: 'line', source: 'lahan', filter: ['in', ['get', 'id'], ['literal', []]], paint: { 'line-color': '#2e8a2b', 'line-width': 1.5 } });
       m.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#0b7a7d', 'line-width': 1.5, 'line-dasharray': [3, 2] } });
       m.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'halte', type: 'circle', source: 'halte', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 15, 4], 'circle-color': '#5b6270', 'circle-opacity': 0.7 } });
@@ -220,8 +241,9 @@ export default function App() {
       }
       m.addImage('pin-K', pinImg('#0e5a88', 'K'), { pixelRatio: 2 }); m.addImage('pin-P', pinImg('#c48a00', 'P'), { pixelRatio: 2 });
       m.addImage('ged', boxImg('#121418', 20), { pixelRatio: 2 }); m.addImage('ged-sel', boxImg('#0b7a7d', 28), { pixelRatio: 2 });
+      m.addImage('lhn', lhnImg('#3d9a39', 22), { pixelRatio: 2 }); m.addImage('lhn-sel', lhnImg('#0b7a7d', 30), { pixelRatio: 2 });
       for (const id of ['ged', 'rank', 'pins']) m.addSource(id, { type: 'geojson', data: empty });
-      m.addLayer({ id: 'ged', type: 'symbol', source: 'ged', layout: { 'icon-image': ['case', ['get', 'sel'], 'ged-sel', 'ged'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] } });
+      m.addLayer({ id: 'ged', type: 'symbol', source: 'ged', layout: { 'icon-image': ['case', ['get', 'l'], ['case', ['get', 'sel'], 'lhn-sel', 'lhn'], ['case', ['get', 'sel'], 'ged-sel', 'ged']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] } });
       m.addLayer({ id: 'rank-c', type: 'circle', source: 'rank', paint: { 'circle-radius': 13, 'circle-color': '#0b7a7d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
       if (hasGlyph) m.addLayer({ id: 'rank-t', type: 'symbol', source: 'rank', layout: { 'text-field': ['to-string', ['get', 'r']], 'text-size': 13, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff' } });
       m.addLayer({ id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
@@ -259,7 +281,11 @@ export default function App() {
     m.setFilter('kec-sel', ['==', ['get', 'id'], selId]);
     m.getSource('rank')?.setData(fc(step === 3 ? cocok.slice(0, 10).filter((r) => r.a.id !== p.area).map((r) => pt(r.a.anc[0], r.a.anc[1], { id: r.a.id, r: rankOf.get(r.a.id), n: r.a.nama })) : []));
     // gedung contoh di area terpilih
-    m.getSource('ged')?.setData(fc(step >= 3 && ar && lay.gedung ? gedung.map((g) => pt(g.c.lon, g.c.lat, { id: g.c.id, sel: g.c.id === p.pick, n: 'Gedung contoh: ' + g.c.nama })) : []));
+    const vis = step >= 3 && ar ? gedung.filter((g) => (isLahan(g.c) ? lay.lahan : lay.gedung)) : [];
+    m.getSource('ged')?.setData(fc(vis.map((g) => pt(g.c.lon, g.c.lat, { id: g.c.id, sel: g.c.id === p.pick, l: isLahan(g.c), n: (isLahan(g.c) ? 'Lahan contoh: ' : 'Gedung contoh: ') + g.c.nama }))));
+    const lids = vis.filter((g) => isLahan(g.c)).map((g) => g.c.id);
+    for (const id of ['lahan-fill', 'lahan-line']) m.setFilter(id, ['in', ['get', 'id'], ['literal', lids]]);
+    m.setPaintProperty('lahan-fill', 'fill-opacity', ['case', ['==', ['get', 'id'], p.pick || ''], 0.45, 0.25]);
     // rute
     const feats = [];
     const line = (a, b, c) => feats.push({ type: 'Feature', properties: { c }, geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] } });
@@ -276,7 +302,7 @@ export default function App() {
         m.getSource('fac')?.setData({ type: 'FeatureCollection', features: fe });
       });
     } else m.getSource('fac')?.setData({ type: 'FeatureCollection', features: [] });
-  }, [D, p, step, areas, gedung, tick, lay.gedung, picking]);
+  }, [D, p, step, areas, gedung, tick, lay.gedung, lay.lahan, picking]);
 
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
@@ -434,12 +460,12 @@ export default function App() {
     setAju({ s: 'ok', ref, msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : '' });
   };
   const kirimMasukan = async () => {
-    const kurang = [!f.minat && 'tingkat minat', !f.prioritas && 'hal paling penting', !f.maks && 'biaya maksimal', !f.khawatir.length && 'kekhawatiran', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya'].filter(Boolean);
+    const kurang = [!f.minat && 'tingkat minat', !f.pasokan && 'pilihan gedung/lahan', !f.prioritas && 'hal paling penting', !f.maks && 'biaya maksimal', !f.khawatir.length && 'kekhawatiran', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya'].filter(Boolean);
     if (kurang.length) { setFb({ s: 'err', msg: 'Lengkapi dulu: ' + kurang.join(', ') + '.' }); return; }
     if (!emailOk) { setFb({ s: 'err', msg: 'Format email belum benar.' }); return; }
     const kh = f.khawatir.map((k) => (k === 'Lainnya' && f.khLain.trim() ? 'Lainnya: ' + f.khLain.trim() : k)).join('; ');
     setFb({ s: 'busy', msg: '' });
-    const left = await send(record({ inisial: f.nama, minat: f.minat, skema_pilihan: f.skema || rek?.k || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
+    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, skema_pilihan: f.skema || rek?.k || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
     setFb({ s: 'ok', msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : 'Terima kasih, masukan Anda tersimpan.' });
   };
   const reset = () => { setAjuOpen(false); setView3('peta'); setP({ ...P0 }); setF(F0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
@@ -454,8 +480,8 @@ export default function App() {
         <p>Kecamatan di DKI diurutkan menurut <b>skor kecocokan</b> dengan kantor dan keluarga Anda. Geser <b>waktu tempuh maksimal</b> untuk menyaring, lalu ketuk area (di daftar atau di peta) untuk melihat detail.</p>
         <ul><li><b>Skor</b> (0–100): waktu tempuh ke kantor 50% (penuh bila ≤15 mnt, nol bila ≥75 mnt), stasiun di area 15%, sekolah/PAUD/puskesmas sesuai anak 15%, rumah sakit & puskesmas 10%, potensi unit 10%.</li>
           <li><b>Waktu tempuh</b> = jarak garis lurus × {A.detour} ÷ kecepatan rata-rata moda, dari stasiun terbaik di area atau titik tengah area. Estimasi, bukan rute sebenarnya.</li>
-          <li><b>Potensi unit</b> dihitung dari gedung kurang termanfaatkan yang terpetakan (ilustratif). Area tanpa gedung terpetakan tetap bisa dipasok dari lahan kosong atau penataan kawasan.</li>
-          <li><b>Contoh gedung</b> hanya opsi untuk membayangkan wujud hunian; tidak berarti gedung itu kosong atau pasti dipakai.</li></ul>
+          <li><b>Potensi unit</b> dihitung dari gedung kurang termanfaatkan dan lahan kosong yang terpetakan (ilustratif), dan hanya menambah sedikit pada skor; waktu tempuh tetap penentu utama.</li>
+          <li><b>Contoh gedung</b> (kotak) dan <b>lahan kosong</b> (belah ketupat hijau) hanya opsi untuk membayangkan wujud hunian; tidak berarti gedung itu kosong atau lahan itu pasti tersedia.</li></ul>
   </>;
   const info1 = <>
         <p>HUNIKITA mencarikan <b>hunian program pemerintah dekat kantor Anda</b>, lalu menyusun rencana biaya dan cara mengaksesnya.</p>
@@ -539,9 +565,9 @@ export default function App() {
               {p.anak.map((k, i) => { const j = anakIdx(k); return <div key={i}><b>{j < 0 ? a.fk[1] : a.sk[j]}</b>{j < 0 ? 'puskesmas (anak ' + (i + 1) + ', batita)' : JEN[j] + ' (anak ' + (i + 1) + ')'}</div>; })}
               <div><b>{a.fk[0]}</b>rumah sakit</div><div><b>{a.fk[1]}</b>puskesmas</div>
             </div>
-            {gedung.length > 0 && <details className="gd" open={!!p.pick}><summary>Contoh gedung di area ini <span className="mut">(opsional, {gedung.length})</span></summary>
-              {gedung.slice(0, 6).map((g) => <button key={g.c.id} className={'res' + (g.c.id === p.pick ? ' on' : '')} onClick={() => up({ pick: g.c.id === p.pick ? null : g.c.id })} aria-pressed={g.c.id === p.pick}>
-                <span><b>{g.c.nama}</b><p className="mut">{g.c.kep === 'pemerintah' ? 'Aset pemerintah' : 'Gedung swasta'} · {g.c.st[0][0]} {g.c.st[0][2]} m · ±{g.c.unit} unit</p></span>
+            {gedung.length > 0 && <details className="gd" open={!!p.pick}><summary>Contoh gedung & lahan di area ini <span className="mut">(opsional, {jumlahContoh})</span></summary>
+              {[...gedung.filter((g) => !isLahan(g.c)).slice(0, 5), ...gedung.filter((g) => isLahan(g.c)).slice(0, 3)].map((g) => <button key={g.c.id} className={'res' + (g.c.id === p.pick ? ' on' : '') + (isLahan(g.c) ? ' lhn' : '')} onClick={() => up({ pick: g.c.id === p.pick ? null : g.c.id })} aria-pressed={g.c.id === p.pick}>
+                <span><b>{g.c.nama}</b><p className="mut">{ketContoh(g.c)} · {g.c.st[0][0]} {g.c.st[0][2] < 50 ? '(di stasiun)' : g.c.st[0][2] + ' m'} · ±{g.c.unit.toLocaleString('id-ID')} unit</p></span>
                 <span className="sc">±{Math.round(g.tr[0].menit)}<small>mnt</small></span></button>)}
             </details>}
             <button className="btn wide" onClick={() => go(4)}>Lihat solusi di {a.nama} →</button>
@@ -578,7 +604,7 @@ export default function App() {
       {rek ? <div className="plan">
         <div className="row between"><span className="tag red">Rekomendasi</span></div>
         <h3>Skema {rek.k} · {rek.n}</h3>
-        <p>Tipe {tipe} di <b>Kec. {a.nama}</b>, Jakarta {a.kota}{sel ? <> · gedung contoh <b>{sel.c.nama}</b></> : null}</p>
+        <p>Tipe {tipe} di <b>Kec. {a.nama}</b>, Jakarta {a.kota}{sel ? <> · {isLahan(sel.c) ? 'lahan' : 'gedung'} contoh <b>{sel.c.nama}</b></> : null}</p>
         <div className="kpi">
           <div><b>{rp(hk.total)}</b>per bulan · {pct.toFixed(0)}% penghasilan</div>
           <div><b>±{Math.round(trip.menit)} mnt</b>ke kantor{trip.from?.n ? ` dari St. ${trip.from.n}` : ''}{tripP ? ` · pasangan ±${Math.round(tripP.menit)}` : ''}</div>
@@ -613,13 +639,17 @@ export default function App() {
       </div>
     </>, x4ged = <>
       {sel ? <div><h4>{sel.c.nama}</h4>
-        <p className="note">{sel.c.kep === 'pemerintah' ? 'Aset pemerintah — dimanfaatkan atau dialihfungsikan tanpa biaya lahan.' : 'Gedung swasta — disewa jangka panjang/dibeli pemerintah, atau lewat KPBU.'} {sel.c.lantai ? sel.c.lantai + ' lantai' : sel.c.kompleks ? 'Kompleks' : '±4 lantai (perkiraan)'} · ±{sel.c.unit} unit. {sel.c.catatan}</p>
-        <div className="plans"><FloorPlan t={tipe} /><UnitPlan t={tipe} /></div>
+        {isLahan(sel.c) ? <>
+          <p className="note">Lahan {fmtM2(sel.c.luas)} · kepemilikan: {sel.c.kep}. Dibangun baru sebagai rusun: ±{sel.c.unit.toLocaleString('id-ID')} unit{sel.c.unitTetap ? ' (angka rencana dari sumber)' : ` (asumsi KLB ${Number(A.klbLahan).toLocaleString('id-ID')}, efisiensi ${A.efLahan}%, ${A.luasUnitLahan} m²/unit)`}.{sel.c.perkiraan ? ' Titik di peta perkiraan, bukan batas persil.' : ''} {sel.c.catatanData || ''} {sel.c.catatan}</p>
+          <p className="note">{sel.c.kurasi ? 'Dipilih tim dari pemberitaan resmi/media arus utama.' : 'Ditandai sebagai lahan belum terbangun (greenfield) oleh kontributor OpenStreetMap — ilustratif, belum diverifikasi; kepemilikan perlu dicek di BPN/ATR.'} Jalur pemerintah: tanah negara/daerah lewat KSP, BGS/BSG atau KPBU; tanah swasta lewat pengadaan atau Bank Tanah; tanah telantar lewat penertiban (PP 20/2021).{' '}
+            {(sel.c.sumber || []).map(([l, u], i) => <span key={u}>{i ? ' · ' : 'Sumber: '}<a href={u} target="_blank" rel="noopener noreferrer">{l}</a></span>)}</p>
+        </> : <p className="note">{sel.c.kep === 'pemerintah' ? 'Aset pemerintah — dimanfaatkan atau dialihfungsikan tanpa biaya lahan.' : 'Gedung swasta — disewa jangka panjang/dibeli pemerintah, atau lewat KPBU.'} {sel.c.lantai ? sel.c.lantai + ' lantai' : sel.c.kompleks ? 'Kompleks' : '±4 lantai (perkiraan)'} · ±{sel.c.unit} unit. {sel.c.catatan}</p>}
+        <div className="plans">{!isLahan(sel.c) && <FloorPlan t={tipe} />}<UnitPlan t={tipe} /></div>
         <div className="facts">{sel.c.st.map((s) => <div key={s[0]}><b>{s[2]} m</b>{s[0]} ({s[1]})</div>)}<div><b>{sel.c.halte500}</b>halte ≤500 m</div>
           {JEN.map((j, i) => <div key={j}><b>{sel.c.sk[i]}</b>{j} ≤1 km</div>)}{['Rumah sakit', 'Puskesmas'].map((j, i) => <div key={j}><b>{sel.c.fk[i]}</b>{j} ≤2 km</div>)}</div>
       </div> : <div>
-        <div className="facts"><div><b>{a.st.length || '—'}</b>{a.st.length ? 'stasiun di area' : `stasiun terdekat ${(a.stD / 1000).toFixed(1)} km`}</div><div><b>±{ar.unit.toLocaleString('id-ID')}</b>potensi unit dari {a.kand.length} gedung</div><div><b>{a.sk[0]}</b>PAUD/TK</div><div><b>{a.sk[1]}</b>SD</div><div><b>{a.fk[0]}</b>rumah sakit</div><div><b>{a.fk[1]}</b>puskesmas</div></div>
-        {gedung.length > 0 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => go(3)}>Lihat contoh gedung alih fungsi di area ini</button>}
+        <div className="facts"><div><b>{a.st.length || '—'}</b>{a.st.length ? 'stasiun di area' : `stasiun terdekat ${(a.stD / 1000).toFixed(1)} km`}</div><div><b>±{ar.unit.toLocaleString('id-ID')}</b>potensi unit dari {nGed} gedung{nLhn ? ` & ${nLhn} lahan` : ''}</div><div><b>{a.sk[0]}</b>PAUD/TK</div><div><b>{a.sk[1]}</b>SD</div><div><b>{a.fk[0]}</b>rumah sakit</div><div><b>{a.fk[1]}</b>puskesmas</div></div>
+        {gedung.length > 0 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => go(3)}>Lihat contoh gedung & lahan di area ini</button>}
       </div>}
     </>, x4aks = <>
       <div>
@@ -628,7 +658,7 @@ export default function App() {
           <li><b>Verifikasi</b>penghasilan, tempat kerja, dan status kepemilikan rumah{rek?.k === 'C' ? ' (cek data FLPP/BP Tapera)' : ''}.</li>
           <li><b>Seleksi unit</b>prioritas jarak ke kantor dan keluarga dengan anak.</li>
           <li><b>{rek?.milik ? 'Akad KPR / perjanjian sewa-beli' : 'Perjanjian sewa'}</b>dengan operator (BUMN/BUMD perumahan).</li>
-          <li><b>Serah terima</b>unit setelah renovasi alih fungsi selesai.</li>
+          <li><b>Serah terima</b>unit setelah {sel && isLahan(sel.c) ? 'pembangunan rusun baru' : 'renovasi alih fungsi'} selesai.</li>
         </ol>
         <span className="lab" style={{ marginTop: 10 }}>Dokumen yang perlu disiapkan</span>
         <ul className="dok">{dok.map((d) => <li key={d}>{d}</li>)}</ul>
@@ -640,7 +670,7 @@ export default function App() {
     const SEC4 = {
       skema: ['Skema & syarat', rek ? `${rek.k} · ${rek.n} — bandingkan A, B, C` : 'Lihat syarat tiap skema', x4skm],
       cmp: ['Bandingkan biaya', 'Sekarang vs HUNIKITA vs rumah subsidi pinggiran', x4cmp],
-      area: [sel ? 'Gedung contoh' : 'Tentang area', (sel ? sel.c.nama : `Kec. ${a.nama}`) + ' · fasilitas sekitar', x4ged],
+      area: [sel ? (isLahan(sel.c) ? 'Lahan contoh' : 'Gedung contoh') : 'Tentang area', (sel ? sel.c.nama : `Kec. ${a.nama}`) + ' · fasilitas sekitar', x4ged],
       akses: ['Cara mengakses program', `5 tahap · ${dok.length} dokumen`, x4aks],
     };
     body = <>
@@ -679,6 +709,8 @@ export default function App() {
           <div className="f"><span className="lab">Seberapa mau Anda tinggal di gedung kantor yang dialihfungsikan menjadi hunian? *</span>
             <div className="likert">{[1, 2, 3, 4, 5].map((i) => <button key={i} aria-pressed={f.minat === i} onClick={() => setF({ ...f, minat: i })}>{i}</button>)}</div>
             <div className="row note" style={{ justifyContent: 'space-between' }}><span>Sama sekali tidak</span><span>Sangat mau</span></div></div>
+          <div className="f"><span className="lab">Bila harus memilih, Anda lebih suka tinggal di… *</span><div className="chips">{PASOKAN.map((k) => <button key={k} aria-pressed={f.pasokan === k} onClick={() => setF({ ...f, pasokan: k })}>{k}</button>)}</div>
+            <p className="note">Gedung alih fungsi lebih cepat siap dan dekat pusat kota; bangunan baru di lahan kosong lebih lama dibangun tetapi unitnya bisa lebih banyak.</p></div>
           <div className="f"><span className="lab">Skema yang paling Anda pilih</span><div className="chips">{[['A', 'A. Sewa'], ['B', 'B. Sewa-beli'], ['C', 'C. Milik subsidi'], ['-', 'Tidak ada']].map(([k, l]) => <button key={k} aria-pressed={(f.skema || rek?.k) === k} onClick={() => setF({ ...f, skema: k })}>{l}</button>)}</div></div>
           <div className="f"><span className="lab">Yang paling penting bagi Anda *</span><div className="chips">{PRIO.map((k) => <button key={k} aria-pressed={f.prioritas === k} onClick={() => setF({ ...f, prioritas: k })}>{k}</button>)}</div></div>
           <Uang id="maks" label="Biaya hunian maksimal yang sanggup dibayar *" value={f.maks} onChange={(v) => setF({ ...f, maks: v })} />
@@ -708,7 +740,7 @@ export default function App() {
             <div key={r.a.id} data-id={r.a.id} className={'ccard' + (on ? ' on' : '')} onClick={() => !on && up({ area: r.a.id, pick: null })}>
               <div className="hd"><span className="n">{rankOf.get(r.a.id)}</span><span className="grow"><b>{r.a.nama}</b> <small className="mut">Jakarta {r.a.kota}</small></span><span className="sc">{r.skor}<small>skor</small></span></div>
               <p>±{Math.round(r.tr[0].menit)} mnt ke kantor{r.tr[1] ? ` · pasangan ±${Math.round(r.tr[1].menit)}` : ''} · {r.a.st.length ? `${r.a.st.length} stasiun` : `stasiun ${(r.a.stD / 1000).toFixed(1)} km`}</p>
-              <p className="mut">{on ? (sel ? <>Gedung contoh: <b>{sel.c.nama}</b></> : gedung.length ? `${gedung.length} contoh gedung di peta — ketuk ikonnya` : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`) : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`}</p>
+              <p className="mut">{on ? (sel ? <>{isLahan(sel.c) ? 'Lahan' : 'Gedung'} contoh: <b>{sel.c.nama}</b></> : gedung.length ? `${jumlahContoh} contoh di peta — ketuk ikonnya` : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`) : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`}</p>
               <button className="btn sm wide" onClick={(e) => { e.stopPropagation(); up({ area: r.a.id }); go(4); }}>Lihat solusi →</button>
             </div>); })}
           {cocok.length === 0 && !ar && <div className="ccard">Belum ada area dalam {p.maxMenit} menit. Ketuk <b>+</b> untuk menaikkan batas waktu tempuh.</div>}
@@ -735,8 +767,8 @@ export default function App() {
         <button className="ltog" onClick={() => setLegend(!legend)} aria-expanded={legend} aria-label="Keterangan peta">
           <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 1 6.5 10 11l9-4.5L10 2Zm-6.6 7.7L1 11l9 4.5 9-4.5-2.4-1.3L10 12.6 3.4 9.7Z" fill="currentColor" /></svg></button>
         <div className="lbody">
-          {[['MRT', 'MRT', MODA_COL.MRT], ['KRL', 'KRL', MODA_COL.KRL], ['LRT', 'LRT', MODA_COL.LRT], ['gedung', 'Gedung contoh', '#121418', 2], ['halte', 'Halte TransJakarta', '#5b6270']].map(([k, l, c, r]) => (
-            <label key={k}><input type="checkbox" checked={lay[k]} onChange={(e) => setLay((x) => ({ ...x, [k]: e.target.checked }))} /><i style={{ background: c, ...(r ? { borderRadius: r } : {}) }} />{l}</label>))}
+          {[['MRT', 'MRT', MODA_COL.MRT], ['KRL', 'KRL', MODA_COL.KRL], ['LRT', 'LRT', MODA_COL.LRT], ['gedung', 'Gedung contoh', '#121418', 2], ['lahan', 'Lahan kosong (ilustratif)', '#3d9a39', 'lhn'], ['halte', 'Halte TransJakarta', '#5b6270']].map(([k, l, c, r]) => (
+            <label key={k}><input type="checkbox" checked={lay[k]} onChange={(e) => setLay((x) => ({ ...x, [k]: e.target.checked }))} /><i style={{ background: c, ...(r === 'lhn' ? { transform: 'rotate(45deg) scale(.8)' } : r ? { borderRadius: r } : {}) }} />{l}</label>))}
           <span className="lsw"><i style={{ background: '#0b7a7d', opacity: 0.4, borderRadius: 2 }} />Area cocok</span>
         </div>
       </div>

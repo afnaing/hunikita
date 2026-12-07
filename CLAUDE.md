@@ -36,6 +36,7 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - **v6 (5 Des, setelah uji HP):** kartu geser di langkah 2 & 4 dibatalkan. Langkah 2 = lembar bawah setinggi isi, bagian demi bagian (tanpa tab, kembali pakai ←); langkah 4 = ringkasan rencana + tipe unit + menu (Skema & syarat, Bandingkan biaya, Tentang area/Gedung, Cara mengakses) yang membuka popup (`sec4`). Langkah 3 tampilan daftar: tombol "Lihat di peta" di baris header langkah. Langkah 1 (peta pemilih) & 3 (kartu area geser) tetap.
 - **v7:** pin pemilih di HP berada di tengah ruang peta yang terlihat (antara kotak cari dan kartu bawah, `pinOff` dinamis). Blok PROTOTYPE di dalam langkah dihapus; di HP diganti badge header 2 baris "PROTOTYPE / bukan layanan resmi" (desktop tetap strip kuning). Tombol back perangkat ditangani aplikasi (history guard + `backRef`): tutup menu/popup → bagian/langkah sebelumnya; baru keluar dari langkah 1. Tombol ? langkah 2 & 4 di HP ada di baris "Langkah x dari 4".
 - Masukan "Bantu kami menguji ide ini" wajib (minat, prioritas, biaya maks, kekhawatiran) setelah ajukan minat.
+- **v8 lahan kosong (7 Des):** sumber pasokan kedua di samping gedung alih fungsi. Data = OSM `landuse=greenfield` saja (lewat Overpass, bukan PBF) ≥3.000 m², di DKI, tanpa tag air/hutan/taman, <25% tertutup bangunan OSM → 57 lahan; + kurasi bersumber kredibel di `pipeline/lahan_kurasi.json` (Perumnas Blok K Pulogebang, KAI Kampung Bandan; titik perkiraan). Masuk `kandidat.json` dengan `jenis:"lahan"` (id `lw…`/`lr…`/`k-…`), poligon di `public/data/lahan.geojson`. Potensi unit = luas × `klbLahan` × `efLahan` ÷ `luasUnitLahan` (tab Asumsi), kecuali `unitTetap` dari sumber. Skor area: lahan hanya menambah komponen pasokan yang sudah ada (bobot 10, maks 1.000 unit) — waktu tempuh tetap penentu. Peta: belah ketupat hijau + poligon, toggle legenda "Lahan kosong (ilustratif)". Langkah 3: daftar maks 5 gedung + 3 lahan; langkah 4: menu "Lahan contoh" (jalur regulasi + tautan sumber). Lahan yang belum ada di tab Kandidat tetap tampil. Masukan: pertanyaan wajib baru "lebih suka gedung alih fungsi / bangunan baru di lahan kosong / sama saja" (`pilihan_pasokan`).
 
 ## Arsitektur
 - Next.js 15 (App Router, JS) di Vercel; repo `github.com/afnaing/hunikita`.
@@ -48,7 +49,8 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - `components/App.jsx` — seluruh alur + peta + lembar bawah. `components/Nav.jsx` — menu & menu samping. `lib/calc.js` — skema, waktu tempuh (gedung & area), ongkos, skor, pembanding. `lib/asumsi.js` — nilai awal asumsi & daftar pinggiran.
 - `app/kebijakan/page.jsx` — goal, D-F-V, celah kebijakan, dasar regulasi, alur layanan, metode. `app/asumsi/page.jsx`.
 - `pipeline/` — `extract.py` (PBF → pickle), `load.py`, `build_data.py` (→ `public/data/*.json`, `pipeline/out/kandidat_untuk_sheet.csv`).
-  `build_area.mjs` (→ `public/data/area.json`, ringkasan per kecamatan; jalankan `node pipeline/build_area.mjs` setelah build_data).
+  `build_lahan.mjs` (lahan kosong; `--unduh` untuk ambil ulang dari Overpass ke `pipeline/in/`; → kandidat.json, lahan.geojson, `pipeline/out/lahan_untuk_sheet.csv`).
+  `build_area.mjs` (→ `public/data/area.json`, ringkasan per kecamatan). Urutan: build_data.py → build_lahan.mjs → build_area.mjs.
   Jalankan: `python pipeline/extract.py jabodetabek.osm.pbf raw.pkl && python pipeline/load.py raw.pkl G.pkl && python pipeline/build_data.py G.pkl [administrasi_BIG.gpkg]`.
   Input PBF: BBBike, kotak 106.36,-6.69 – 107.69,-5.88 (±208 MB, tidak di-commit). Layer BIG saat ini hanya Jakarta Selatan (65 kelurahan); kota lain memakai batas OSM.
 
@@ -68,7 +70,8 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - [x] Code.gs v2 terpasang; kirim dari produksi masuk ke tab Tanggapan.
 - [x] UI v3–v7 (tema logo, popup ?, peta pemilih, kartu area geser, menu solusi, back HP) di produksi.
 - [ ] Kurasi kandidat (BUMN Antam/PLN berlabel pemerintah; Manggala Wanabakti = KLHK berlabel swasta; Gedoeng BNI kemungkinan cagar budaya).
-- [ ] Opsional: layer BIG seluruh DKI; lapisan lahan kosong.
+- [x] Lapisan lahan kosong (v8): 57 greenfield OSM + 2 kurasi.
+- [ ] Opsional: layer BIG seluruh DKI. Jalankan ulang `setup` Apps Script agar 3 asumsi lahan muncul di tab Asumsi.
 
 ## Hal yang perlu diingat
 - Okupansi per gedung tidak tersedia terbuka → semua kandidat berlabel ilustratif; jangan klaim gedung kosong.

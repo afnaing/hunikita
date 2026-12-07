@@ -24,7 +24,7 @@ export default function Kebijakan() {
         <Card id="tujuan" no="1" t="Tujuan prototipe" s="Desirability, feasibility, viability" c="red">
           <p className="goal">HUNIKITA adalah prototipe layanan dari program pemerintah yang menyediakan hunian vertikal terjangkau dekat tempat kerja, dengan memanfaatkan gedung dan lahan yang kurang termanfaatkan di Jakarta. Prototipe ini memperlihatkan bagaimana pekerja mengakses program tersebut — dari cek kelayakan hingga rencana hunian — sekaligus menguji apakah solusi ini <b>diinginkan</b>, <b>layak dijalankan</b> pemerintah berdasarkan regulasi, dan <b>terjangkau</b>.</p>
           <div className="scroll"><table className="tbl stack"><thead><tr><th>Kacamata</th><th>Pertanyaan</th><th>Dijawab oleh</th></tr></thead><tbody>
-            <tr><td><b>Desirability</b></td><td>Apakah pekerja mau?</td><td>Pengguna menjalani layanan sampai mendapat rencana hunian lalu memutuskan mengajukan minat; setelah itu wajib mengisi masukan singkat (minat, skema, harga maksimal, prioritas, kekhawatiran).</td></tr>
+            <tr><td><b>Desirability</b></td><td>Apakah pekerja mau?</td><td>Pengguna menjalani layanan sampai mendapat rencana hunian lalu memutuskan mengajukan minat; setelah itu wajib mengisi masukan singkat (minat, gedung alih fungsi vs lahan kosong, skema, harga maksimal, prioritas, kekhawatiran).</td></tr>
             <tr><td><b>Feasibility</b></td><td>Bisakah pemerintah menjalankannya?</td><td>Potensi pasokan per area, gedung contoh, kapasitas unit, dasar regulasi.</td></tr>
             <tr><td><b>Viability</b></td><td>Apakah angkanya masuk akal?</td><td>Biaya skema A/B/C termasuk IPL ≤ 30% penghasilan, dibandingkan kondisi sekarang dan rumah subsidi pinggiran.</td></tr>
           </tbody></table></div>
@@ -67,7 +67,8 @@ export default function Kebijakan() {
             <div><b>Aset pemerintah</b>Gedung kementerian/lembaga yang kurang termanfaatkan atau ditinggalkan (mis. relokasi ke IKN) dialihfungsikan menjadi hunian.</div>
             <div><b>Gedung swasta okupansi rendah</b>Disewa jangka panjang atau dibeli lewat APBN/APBD. Non-CBD Jakarta Selatan: ±1,56 juta m² kantor, okupansi ±75,8% (CBRE, Q1 2026).</div>
             <div><b>KPBU</b>Badan usaha membiayai renovasi; pengembalian dari sewa penghuni dan dukungan pemerintah.</div>
-            <div><b>Penataan kawasan</b>Lahan kosong dan kawasan tidak layak huni diremajakan menjadi hunian vertikal (tahap berikutnya).</div>
+            <div><b>Lahan kosong</b>Rusun baru di lahan belum terbangun: tanah negara/daerah atau BUMN (mis. lahan Perumnas dan KAI yang sudah diumumkan untuk program 3 juta rumah), tanah telantar hasil penertiban, atau lahan dari Bank Tanah. Lebih lama dibangun daripada alih fungsi gedung, tetapi unitnya bisa jauh lebih banyak.</div>
+            <div><b>Penataan kawasan</b>Kawasan tidak layak huni diremajakan menjadi hunian vertikal (tahap berikutnya).</div>
           </div>
         </Card>
         <Card id="regulasi" no="7" t="Dasar regulasi" s="UU, PP, Perpres, Permen, Pergub">
@@ -76,6 +77,8 @@ export default function Kebijakan() {
             <Row a="PP No. 27/2014 jo. PP No. 28/2020 (Pengelolaan BMN/BMD); PMK No. 115/PMK.06/2020" b="Gedung milik negara dapat dimanfaatkan tanpa mengubah status kepemilikan: sewa, pinjam pakai, KSP, BGS/BSG, KSPI." />
             <Row a="PP No. 16/2021 (Bangunan Gedung)" b="Perubahan fungsi kantor menjadi hunian mewajibkan PBG perubahan dan Sertifikat Laik Fungsi." />
             <Row a="Perpres No. 38/2015 (KPBU)" b="Skema pembiayaan renovasi dan pengelolaan oleh badan usaha." />
+            <Row a="PP No. 20/2021 (Penertiban Kawasan & Tanah Telantar); PP No. 64/2021 (Badan Bank Tanah)" b="Tanah yang ditelantarkan dapat ditertibkan negara; Bank Tanah menghimpun dan menyediakan tanah untuk kepentingan umum, termasuk perumahan rakyat." />
+            <Row a="PP No. 16/2021 (Bangunan Gedung) — bangunan baru" b="Rusun baru di lahan kosong memerlukan PBG dan SLF; kesesuaian zonasi (RDTR) dicek lebih dulu." />
             <Row a="Pergub DKI No. 31/2022 (RDTR)" b="Kesesuaian zonasi lokasi untuk fungsi hunian." />
             <Row a="Permen PKP No. 5/2025; Kepmen PKP No. 23/KPTS/M/2026" b="Kriteria penerima (MBR) dan batas harga/luas rusun subsidi untuk Skema C." />
           </tbody></table></div>

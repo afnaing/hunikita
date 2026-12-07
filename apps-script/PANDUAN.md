@@ -15,6 +15,7 @@
 ## Catatan
 - Mengubah angka di tab `Asumsi` (kolom `nilai`) langsung dipakai web dalam ±1 menit, tanpa deploy ulang.
 - Jangan ubah kolom `kunci` di tab Asumsi dan kolom `id` di tab Kandidat.
+- **Lahan kosong** (id diawali `lw`, `lr`, atau `k-`) tampil otomatis walau belum ada di tab Kandidat. Untuk menyembunyikan/mengganti nama, tambahkan barisnya dari `pipeline/out/lahan_untuk_sheet.csv` (hasil `node pipeline/build_lahan.mjs`) ke tab Kandidat, lalu ubah `tampil`/`nama_tampil`. Asumsi potensi unit lahan: `klbLahan`, `efLahan`, `luasUnitLahan` (jalankan ulang `setup` untuk menambah barisnya).
 - Tab `Tanggapan`: satu baris per sesi narasumber (kunci `id_klien`). "Ajukan minat" dan "Kirim masukan" dari sesi yang sama memperbarui baris itu. Kolom baru ditambahkan otomatis di kanan.
 - Bila tab `Tanggapan` berisi data uji saja, boleh dikosongkan seluruhnya (termasuk baris judul); kiriman berikutnya membuat judul kolom yang rapi.
 

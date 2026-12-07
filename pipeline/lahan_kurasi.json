@@ -1,0 +1,32 @@
+[
+  {
+    "id": "k-pulogebang-blok-k",
+    "nama": "Lahan Perumnas Blok K Pulogebang",
+    "kep": "BUMN (Perumnas)",
+    "lon": 106.95224,
+    "lat": -6.20512,
+    "perkiraan": true,
+    "luas": 31000,
+    "unit": 5451,
+    "catatan": "Luas bruto ±3,4 ha (efektif ±3,1 ha). Rencana 6 tower, 5.451 unit (20% MBR, 80% menengah); groundbreaking direncanakan Feb 2025. Status terbaru belum dicek.",
+    "sumber": [
+      ["Investortrust, Des 2024", "https://investortrust.id/market/48902/perumnas-siapkan-lahan-3-4-ha-di-pulo-gebangdukung-program-3-juta-rumah"],
+      ["Kompas.com, 10 Feb 2025", "https://money.kompas.com/read/2025/02/10/201703226/program-3-juta-rumah-pemerintah-siapkan-5-lokasi-lahan-milik-bumn"]
+    ]
+  },
+  {
+    "id": "k-kampung-bandan",
+    "nama": "Lahan KAI Kampung Bandan",
+    "kep": "BUMN (KAI)",
+    "lon": 106.82849,
+    "lat": -6.1327,
+    "perkiraan": true,
+    "luas": 110000,
+    "unit": null,
+    "catatan": "Lahan kosong ±11 ha di sekitar Stasiun Kampung Bandan, diumumkan Kementerian PKP (Sep 2025) untuk hunian vertikal terjangkau berkonsep TOD. Potensi unit di sini dihitung dengan asumsi HUNIKITA, bukan angka resmi.",
+    "sumber": [
+      ["CNBC Indonesia, 17 Sep 2025", "https://www.cnbcindonesia.com/news/20250917164537-4-667857/11-ha-lahan-kosong-stasiun-kampung-bandan-bakal-jadi-apartemen-murah"],
+      ["Antara, Sep 2025", "https://megapolitan.antaranews.com/berita/439149/pembangunan-perumahan-sosial"]
+    ]
+  }
+]

@@ -6,7 +6,7 @@ const FIELDS = {
   hunian_sekarang: 12, biaya_sekarang_jt: 8, sewa_rumah_lama_jt: 8, tempuh_mnt: 6, moda: 10,
   kantor: 120, kantor_pasangan: 120, maks_menit: 4, area_teratas: 60, area_dipilih: 60, gedung_dilihat: 160,
   tipe: 4, skema_rekomendasi: 4, skema_memenuhi: 8, biaya_hunikita: 14, persen_penghasilan: 4, menit_hunikita: 6,
-  minat: 2, skema_pilihan: 4, email: 120, biaya_maks_jt: 8, prioritas: 40, kekhawatiran: 300, komentar: 1000,
+  minat: 2, pilihan_pasokan: 40, skema_pilihan: 4, email: 120, biaya_maks_jt: 8, prioritas: 40, kekhawatiran: 300, komentar: 1000,
 };
 const hits = new Map();
 

@@ -129,5 +129,8 @@ const ASUMSI_AWAL = [
  ["ongkosFeederPinggiran","Ongkos ojek ke stasiun pinggiran (sekali jalan)","Rp",12000,"Asumsi"],
  ["ongkosMotorKm","Biaya motor per km (bensin, parkir, perawatan)","Rp/km",400,"Asumsi"],
  ["ongkosMobilKm","Biaya mobil per km (bensin, tol, parkir)","Rp/km",1500,"Asumsi"],
- ["hariKerja","Hari kerja per bulan","hari",22,"Asumsi"]
+ ["hariKerja","Hari kerja per bulan","hari",22,"Asumsi"],
+ ["klbLahan","Koefisien lantai bangunan (KLB) rusun di lahan kosong","×",3.5,"Asumsi tim; KLB tiap zona berbeda (RDTR, Pergub DKI 31/2022)"],
+ ["efLahan","Efisiensi lantai (ruang unit ÷ luas lantai total)","%",70,"Asumsi tim (sisanya koridor, tangga, fasilitas)"],
+ ["luasUnitLahan","Luas rata-rata unit untuk menghitung potensi lahan","m²",36,"Asumsi tim (tipe 36)"]
 ];

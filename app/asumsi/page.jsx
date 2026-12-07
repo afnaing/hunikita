@@ -6,6 +6,7 @@ const GRUP = [
   ['Harga & skema', 'red', ['hargaM2', 'hargaM2Pusat', 'hargaM2TimUta', 'diskon', 'sewaM2', 'ipl', 'dpC', 'bungaC', 'tenorC', 'marginB', 'tenorB', 'hargaTapak']],
   ['Penghasilan & syarat', 'amber', ['mbrNikah', 'mbrLajang', 'batasProgram', 'rasio']],
   ['Perjalanan & ongkos', 'blue', ['detour', 'vTransit', 'aksesHunian', 'aksesTransit', 'vMotor', 'vMobil', 'feederPinggiran', 'ongkosTransitTetap', 'ongkosTransitKm', 'ongkosFeederPinggiran', 'ongkosMotorKm', 'ongkosMobilKm', 'hariKerja']],
+  ['Potensi lahan kosong', 'green', ['klbLahan', 'efLahan', 'luasUnitLahan']],
 ];
 const fmt = (v, u) => {
   if (/^Rp/.test(u) && v >= 1e6) return `Rp ${(v / 1e6).toLocaleString('id-ID')} jt${u.replace(/^Rp/, '')}`;
@@ -36,6 +37,7 @@ export default function Asumsi() {
       <h2 className="sec">Sumber data</h2>
       <ul className="srcs">
         <li>OpenStreetMap contributors (ODbL), ekstrak BBBike Jabodetabek, Desember 2026.</li>
+        <li>Lahan kosong: poligon OpenStreetMap <code>landuse=greenfield</code> lewat Overpass API (Desember 2026), ≥3.000 m², di dalam DKI, tidak bertanda air/hutan/taman, dan &lt;25% tertutup bangunan. Ilustratif — tidak diverifikasi di lapangan dan kepemilikannya belum diketahui. Ditambah lahan yang diberitakan untuk program perumahan (Perumnas Blok K Pulogebang, lahan KAI Kampung Bandan) dengan sumber berita di aplikasi.</li>
         <li>Batas harga rusun subsidi: Kepmen PKP No. 23/KPTS/M/2026. Batas penghasilan MBR: Permen PKP No. 5/2025. Rumah tapak subsidi Jabodetabek: BP Tapera.</li>
         <li>Pasar perkantoran non-CBD Jakarta Selatan: CBRE Research Q1 2026.</li>
         <li>Sewa apartemen pasar Jakarta Selatan (iklan 2026) sebagai pembanding tarif sewa: ±Rp 75–200 ribu/m²/bulan.</li>
