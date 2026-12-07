@@ -552,3 +552,15 @@ input[type=range]{width:100%;accent-color:var(--brand);height:30px}
 .sel-loc .sel-a{display:block;font-weight:400;font-size:12px;color:var(--mut);line-height:1.3}
 .pbody .sel-loc .sel-a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcard .pk-a{display:block;font-size:12px;color:var(--mut);line-height:1.35;margin:-2px 0 4px}
+
+/* v14: label durasi maks (langkah 3 HP), pemilih lokasi contoh (langkah 4) */
+.cbar .clab{display:flex;flex-direction:column;line-height:1.15}
+.cbar .clab small{font-size:10.5px;color:var(--mut);font-weight:500}
+.contoh4 .cpick{display:flex;gap:6px;align-items:center}
+.contoh4 select{flex:1;min-width:0;height:36px;font-size:13px;text-overflow:ellipsis}
+.contoh4 .btn.sm{flex:none;width:36px;height:36px;padding:0;font-size:18px;line-height:1}
+.xcard .hd{align-items:center}
+.xnav{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:18px;font-weight:700;line-height:1;cursor:pointer;color:var(--ink)}
+.kv.contoh4{display:block}
+.kv.contoh4 .lab{display:block;margin-bottom:4px}
+.kv.contoh4 .lab small{font-weight:400}

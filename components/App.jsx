@@ -172,7 +172,7 @@ function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
       if (masih()) setRes((cur) => cur.map((x) => ({ ...x })));
     }, 280);
   }, [q]);
-  const pick = (x) => { onPick({ n: x.n, a: x.a, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); };
+  const pick = (x) => { document.activeElement?.blur?.(); onPick({ n: x.n, a: x.a, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); }; // blur → keyboard HP tertutup
   return (
     <div className="f">
       {!bare && <span className="lab">{label}</span>}
@@ -271,6 +271,9 @@ export default function App() {
   const ar = areas.find((r) => r.a.id === p.area);
   const gedung = useMemo(() => (D && ar ? D.cand.filter((c) => ar.a.kand.includes(c.id)).map((c) => nilai(A, p, c)).sort((x, y) => y.skor - x.skor) : []), [D, A, ar, p]);
   const sel = gedung.find((r) => r.c.id === p.pick);
+  // contoh yang ditawarkan (sama dengan daftar langkah 3): 5 gedung + 3 lahan teratas
+  const contoh = useMemo(() => { const l = [...gedung.filter((g) => !isLahan(g.c)).slice(0, 5), ...gedung.filter((g) => isLahan(g.c)).slice(0, 3)]; return sel && !l.includes(sel) ? [...l, sel] : l; }, [gedung, sel]);
+  const geserContoh = (d) => { const ids = [null, ...contoh.map((g) => g.c.id)], i = ids.indexOf(p.pick ?? null); up({ pick: ids[(i + d + ids.length) % ids.length] }); };
   // jumlah semua kandidat di area (untuk potensi unit) dan yang ditampilkan sebagai contoh
   const lhnId = (id) => id.startsWith('lw') || id.startsWith('lr') || id.startsWith('k-');
   const nGed = ar ? ar.a.kand.filter((id) => !lhnId(id)).length : 0, nLhn = ar ? ar.a.kand.length - nGed : 0;
@@ -719,7 +722,18 @@ export default function App() {
         </div>
         <p className="note rinci">Rincian: {rek.milik ? 'cicilan' : 'sewa'} {rp(hk.pokok)} + IPL {rp(hk.ipl)}{hk.lama ? ` + cicilan rumah lama ${rp(hk.lama)}${p.sewaLama ? ' (sudah dikurangi sewa rumah lama)' : ''}` : ''}. {pct > A.rasio ? `Melebihi batas sehat ${A.rasio}% penghasilan.` : `Di bawah batas sehat ${A.rasio}% penghasilan.`}</p>
       </div> : <div className="plan no"><h3>Belum ada skema yang memenuhi syarat</h3><p>{p.inc > A.batasProgram ? `Penghasilan Anda di atas batas program Rp ${A.batasProgram} jt. HUNIKITA diprioritaskan bagi pekerja berpenghasilan menengah.` : 'Lihat syarat tiap skema di bawah.'}</p></div>}
-    </>, x4tipe = <>
+    </>, x4contoh = contoh.length > 0 && <div className="kv contoh4">
+      <label className="lab" htmlFor="ctoh">Lokasi contoh <small className="mut">({contoh.length} di Kec. {a.nama})</small></label>
+      <div className="cpick">
+        <button className="btn ghost sm" onClick={() => geserContoh(-1)} aria-label="Contoh sebelumnya">‹</button>
+        <select id="ctoh" value={p.pick || ''} onChange={(e) => up({ pick: e.target.value || null })}>
+          <option value="">Tanpa contoh (info area)</option>
+          {[['Gedung alih fungsi', false], ['Lahan kosong (bangun baru)', true]].map(([gl, lh]) => { const xs = contoh.filter((g) => isLahan(g.c) === lh); return xs.length > 0 && <optgroup key={gl} label={gl}>
+            {xs.map((g) => <option key={g.c.id} value={g.c.id}>{g.c.nama} · ±{Math.round(g.t)} mnt · {isLahan(g.c) ? fmtM2(g.c.luas) : g.c.kep === 'pemerintah' ? 'aset pemerintah' : 'swasta'}</option>)}</optgroup>; })}
+        </select>
+        <button className="btn ghost sm" onClick={() => geserContoh(1)} aria-label="Contoh berikutnya">›</button>
+      </div>
+    </div>, x4tipe = <>
       <div className="kv"><span className="lab">Tipe unit</span><div className="seg sm">{[21, 36, 45].map((v) => <button key={v} aria-pressed={tipe === v} onClick={() => up({ tipe: v })}>Tipe {v}</button>)}</div></div>
     </>, x4skm = <>
       <div className="f">
@@ -781,7 +795,7 @@ export default function App() {
     };
     body = <>
       {!isMob && <Head t="Solusi hunian Anda" info="Langkah 4 · Solusi">{info4}</Head>}
-      {x4plan}{x4tipe}
+      {x4plan}{x4contoh}{x4tipe}
       <nav className="menu4" aria-label="Detail solusi">{Object.entries(SEC4).map(([k, [t, d]]) => <button key={k} onClick={() => setSec4(k)}><span><b>{t}</b><small>{d}</small></span><i aria-hidden="true">›</i></button>)}</nav>
       {x4ok}
     </>;
@@ -844,7 +858,7 @@ export default function App() {
       <div ref={mapEl} className="map" aria-label="Peta Jakarta" />
       {mode === 'map' && <div className="mtop"><button className="btn ghost sm" onClick={() => go(2)} aria-label="Kembali">←</button><span className="grow">Langkah 3 dari 4 · <b>Area</b></span><Info title="Langkah 3 · Area">{info3}</Info></div>}
       {mode === 'map' && <div className="carousel">
-        <div className="cbar"><span><b>{cocok.length}</b> area ≤</span>
+        <div className="cbar"><span className="clab"><b>{cocok.length} area</b><small>durasi maks. ke kantor</small></span>
           <span className="tstep"><button onClick={() => up({ maxMenit: Math.max(15, p.maxMenit - 5) })} aria-label="Kurangi batas waktu">−</button><b>{p.maxMenit} mnt</b><button onClick={() => up({ maxMenit: Math.min(90, p.maxMenit + 5) })} aria-label="Tambah batas waktu">+</button></span>
           <button className="btn ghost sm" onClick={() => setView3('daftar')}>Daftar</button></div>
         <div className="ctrack" ref={trackEl} onScroll={onTrack}>
@@ -866,7 +880,7 @@ export default function App() {
             <li>{sel ? 'Sekolah ≤1 km dan fasilitas kesehatan ≤2 km dari titik contoh (lingkaran putus-putus = 1 km).' : 'Fasilitas di dalam kecamatan. Pilih gedung/lahan contoh di langkah 3 untuk melihat jaraknya.'} Data OpenStreetMap, bisa belum lengkap.</li>
             <li>Ikon kompas mengembalikan peta ke arah utara.</li></ul></Info></div>
         <div className="xcard">
-          <div className="hd"><span className="grow"><b>{sel ? sel.c.nama : 'Kec. ' + ar.a.nama}</b> <small className="mut">Jakarta {ar.a.kota}</small></span></div>
+          <div className="hd">{contoh.length > 0 && <button className="xnav" onClick={() => geserContoh(-1)} aria-label="Contoh sebelumnya">‹</button>}<span className="grow"><b>{sel ? sel.c.nama : 'Kec. ' + ar.a.nama}</b> <small className="mut">{sel ? (isLahan(sel.c) ? 'Lahan contoh' : 'Gedung contoh') + ` ${contoh.indexOf(sel) + 1}/${contoh.length}` : 'Jakarta ' + ar.a.kota + (contoh.length ? ` · ${contoh.length} contoh` : '')}</small></span>{contoh.length > 0 && <button className="xnav" onClick={() => geserContoh(1)} aria-label="Contoh berikutnya">›</button>}</div>
           {rek && <p>{rek.k} · {rek.n} · <b>{rp(biayaHunikita(p, rek).total)}</b>/bln · ±{Math.round(trip.menit)} mnt ke kantor</p>}
           <div className="chips hs xchips">
             {[['sekolah', `Sekolah ${SK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['kesehatan', `Kesehatan ${FK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['halte', 'Halte TJ'], ['gedung', 'Gedung'], ['lahan', 'Lahan']].map(([k, l]) =>
