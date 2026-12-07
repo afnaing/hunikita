@@ -113,27 +113,66 @@ let lazy = {};
 const loadLazy = (f) => (lazy[f] ||= fetch('/data/' + f).then((r) => r.json()));
 
 /* ---------------- search ---------------- */
+// Alamat ala Google Maps: "Jl. M.H. Thamrin No. 1, Kec. Menteng, Jakarta Pusat 10310"
+const KOTA_RE = /Jakarta (Pusat|Utara|Barat|Selatan|Timur)|Kepulauan Seribu|Tangerang Selatan|Tangerang|Bogor|Depok|Bekasi/i;
+const JENIS = { office: 'Kantor', company: 'Kantor', government: 'Kantor pemerintah', bank: 'Bank', mall: 'Mal', hospital: 'Rumah sakit', university: 'Kampus', college: 'Kampus', school: 'Sekolah', station: 'Stasiun', hotel: 'Hotel', commercial: 'Kawasan komersial', apartments: 'Apartemen', residential: 'Permukiman', primary: 'Jalan', secondary: 'Jalan', tertiary: 'Jalan', residential_road: 'Jalan' };
+// nama OSM yang terlalu umum ("Kantor", "Gedung") tidak membantu membedakan tempat
+const GENERIK = /^(kantor|gedung|toko|warung|parkir(an)?|rumah|bangunan|gudang|pos|ruko|office|building)$/i;
+const noRumah = (h) => (h ? (/^\d/.test(h) ? ' No. ' : ' ') + h : '');
+const jalan = (t) => (t || '').replace(/^Jalan\s+/i, 'Jl. ').replace(/^Gang\s+/i, 'Gg. ');
+function alamat(q, kec, lon, lat, tanpaJalan) {
+  const k = kec?.find((f) => inGeom(f.geometry, lon, lat))?.properties;
+  const jl = !tanpaJalan && q?.street ? jalan(q.street) + noRumah(q.housenumber) : '';
+  const kc = k?.nama || q?.district || '';
+  const kel = q?.locality && !/^R[TW]\b/i.test(q.locality) && q.locality !== kc ? q.locality : '';
+  const kota = k?.kota || [q?.city, q?.county].filter(Boolean).join(', ').match(KOTA_RE)?.[0] || '';
+  return [jl, kel, kc && 'Kec. ' + kc, kota && kota + (q?.postcode ? ' ' + q.postcode : '')].filter(Boolean).join(', ');
+}
+const revCache = new Map();
+const reverse = (lon, lat) => {
+  const key = lon.toFixed(5) + ',' + lat.toFixed(5);
+  if (!revCache.has(key)) revCache.set(key, fetch(`https://photon.komoot.io/reverse?lon=${lon}&lat=${lat}&limit=1`).then((r) => r.json()).then((j) => j.features?.[0]?.properties || null).catch(() => null));
+  return revCache.get(key);
+};
 function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
   const [q, setQ] = useState(''); const [res, setRes] = useState([]); const [hl, setHl] = useState(0); const t = useRef();
   useEffect(() => {
     clearTimeout(t.current);
     const s = q.trim().toLowerCase(); if (s.length < 2) { setRes([]); return; }
+    const masih = () => q.trim().toLowerCase() === s;
     t.current = setTimeout(async () => {
       const toks = s.split(/\s+/);
-      const loc = (await loadLazy('tempat.json')).filter((x) => { const n = x[0].toLowerCase(); return toks.every((k) => n.includes(k)); })
+      const [tp, kg] = await Promise.all([loadLazy('tempat.json'), loadLazy('kecamatan.geojson').catch(() => null)]);
+      const kec = kg?.features;
+      const loc = tp.filter((x) => { const n = x[0].toLowerCase(); return toks.every((k) => n.includes(k)); })
         .sort((a, b) => (a[0].toLowerCase().startsWith(s) ? 0 : 1) - (b[0].toLowerCase().startsWith(s) ? 0 : 1) || a[0].length - b[0].length)
-        .slice(0, 5).map((x) => ({ n: x[0], sub: x[1], lon: x[2], lat: x[3] }));
+        .slice(0, 5).map((x) => ({ n: x[0], cat: x[1] === 'Tempat' ? '' : x[1], lon: x[2], lat: x[3], a: alamat(null, kec, x[2], x[3]), lokal: true }));
       setRes(loc); setHl(0);
+      let on = [];
       try {
-        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=-6.22&lon=106.83&bbox=106.6,-6.45,107.05,-6.05`);
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lat=-6.22&lon=106.83&bbox=106.6,-6.45,107.05,-6.05`);
         const j = await r.json();
-        const on = j.features.map((f) => { const p = f.properties; return { n: p.name || p.street || '', sub: [p.street && p.name ? p.street : '', p.district || p.locality, p.city].filter(Boolean).join(', '), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }; })
-          .filter((x) => x.n && !loc.some((l) => l.n.toLowerCase() === x.n.toLowerCase() && hav(l.lon, l.lat, x.lon, x.lat) < 0.3));
-        setRes((cur) => (q.trim().toLowerCase() === s ? [...loc, ...on].slice(0, 9) : cur));
+        for (const f of j.features) {
+          const p = f.properties, [lon, lat] = f.geometry.coordinates, gen = !p.name || (GENERIK.test(p.name.trim()) && p.street);
+          const n = gen ? jalan(p.street) + (p.street ? noRumah(p.housenumber) : '') : p.name;
+          if (!n) continue;
+          const x = { n, cat: JENIS[p.osm_value] || (p.osm_key === 'highway' ? 'Jalan' : '') || (gen && p.name) || '', lon, lat, a: alamat(p, kec, lon, lat, gen) };
+          // nama sama & berdekatan dengan hasil lokal → lengkapi alamat hasil lokal, jangan dobel
+          const twin = loc.find((l) => l.n.toLowerCase() === n.toLowerCase() && hav(l.lon, l.lat, lon, lat) < 0.3);
+          if (twin) { twin.a = x.a; twin.lokal = false; } else if (!on.some((o) => o.n === x.n && o.a === x.a)) on.push(x);
+        }
       } catch {}
+      if (!masih()) return;
+      setRes([...loc, ...on].slice(0, 9));
+      // hasil lokal yang belum punya nama jalan: lengkapi dari reverse geocoding (maks 3)
+      await Promise.all(loc.filter((l) => l.lokal).slice(0, 3).map(async (l) => {
+        const p = await reverse(l.lon, l.lat);
+        if (p?.street) l.a = alamat({ street: p.street, housenumber: p.housenumber, postcode: p.postcode, district: p.district, city: p.city }, kec, l.lon, l.lat);
+      }));
+      if (masih()) setRes((cur) => cur.map((x) => ({ ...x })));
     }, 280);
   }, [q]);
-  const pick = (x) => { onPick({ n: x.n, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); };
+  const pick = (x) => { onPick({ n: x.n, a: x.a, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); };
   return (
     <div className="f">
       {!bare && <span className="lab">{label}</span>}
@@ -141,27 +180,32 @@ function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6.5" fill="none" stroke="#121418" strokeWidth="2.4" /><path d="M13.5 13.5 19 19" stroke="#121418" strokeWidth="2.4" strokeLinecap="round" /></svg>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari gedung, kawasan, atau jalan" aria-label={label} autoComplete="off"
           onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setHl((h) => Math.min(h + 1, res.length - 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHl((h) => Math.max(h - 1, 0)); } else if (e.key === 'Enter' && res[hl]) { e.preventDefault(); pick(res[hl]); } else if (e.key === 'Escape') setRes([]); }} />
-        {res.length > 0 && <div className="sug" role="listbox">{res.map((x, i) => <button key={i} className={i === hl ? 'hl' : ''} onMouseDown={(e) => { e.preventDefault(); pick(x); }}><span><b>{x.n}</b><br /><small>{x.sub}</small></span></button>)}</div>}
+        {res.length > 0 && <div className="sug" role="listbox">{res.map((x, i) => <button key={i} className={i === hl ? 'hl' : ''} onMouseDown={(e) => { e.preventDefault(); pick(x); }}>
+          <svg className="sug-pin" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" fill="currentColor" /></svg>
+          <span><b>{x.n}</b>{x.cat && <em className="sug-cat">{x.cat}</em>}<small>{x.a || 'Alamat tidak tersedia'}</small></span></button>)}</div>}
       </div>
       {!bare && <div className="row" style={{ marginTop: 6 }}>
         <button className="btn ghost sm" onClick={onMapPick}>Pilih di peta</button>
-        {value && <div className="sel-loc"><Pin c={color} l={letter} /><span>{value.n}</span></div>}
+        {value && <div className="sel-loc"><Pin c={color} l={letter} /><span>{value.n}{value.a && <small className="sel-a">{value.a}</small>}</span></div>}
       </div>}
     </div>
   );
 }
 
 /** Input Rupiah berformat (2.500.000); nilai disimpan dalam juta */
-const Uang = ({ id, label, value, onChange, unit = '/bln', hint, err, req }) => (
+const Uang = ({ id, label, value, onChange, unit = '/bln', hint, err, req, ph = 'isi nominal' }) => (
   <div className={'fld' + (err ? ' bad' : '')}><label className="lab" htmlFor={id}>{label}</label>
-    <div className="unit rp"><b>Rp</b><input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="0"
+    <div className="unit rp"><b>Rp</b><input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder={ph}
       value={value === '' || value == null ? '' : Math.round(value * 1e6).toLocaleString('id-ID')}
       aria-required={req || undefined} aria-invalid={err || undefined}
       onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 10); onChange(d ? +d / 1e6 : ''); }} /><span>{unit}</span></div>{hint && <p className="note">{hint}</p>}</div>
 );
-const Num = ({ id, label, value, onChange, step = 0.1, unit }) => (
-  <div className="fld"><label className="lab" htmlFor={id}>{label}</label>
-    <div className="unit"><input id={id} type="number" min="0" step={step} inputMode="decimal" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} />{unit && <span>{unit}</span>}</div></div>
+/** Input bilangan bulat: boleh dikosongkan saat mengetik (kosong = belum diisi, bukan 0) */
+const Num = ({ id, label, value, onChange, unit, max = 999, hint, err, req, ph = '' }) => (
+  <div className={'fld' + (err ? ' bad' : '')}><label className="lab" htmlFor={id}>{label}</label>
+    <div className="unit"><input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder={ph} value={value === '' || value == null ? '' : value}
+      aria-required={req || undefined} aria-invalid={err || undefined}
+      onChange={(e) => { const d = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, String(max).length); onChange(d === '' ? '' : Math.min(max, +d)); }} />{unit && <span>{unit}</span>}</div>{hint && <p className="note">{hint}</p>}</div>
 );
 
 /* ---------------- kuesioner masukan ---------------- */
@@ -219,7 +263,8 @@ export default function App() {
   const tipe = p.tipe || tipeAuto(p);
   // isian uang wajib di profil: kosong tidak dibaca 0
   const kurangUang = [p.sewa === '' || p.sewa == null ? 'sewa' : null, p.hunian === 'kpr' && !p.disewakan ? 'disewakan' : null, p.hunian === 'kpr' && p.disewakan === 'ya' && !(p.sewaLama > 0) ? 'sewaLama' : null].filter(Boolean);
-  const profilOk = !kurangUang.length;
+  const kurangTempuh = !(p.tempuh > 0);
+  const profilOk = !kurangUang.length && !kurangTempuh;
   const areas = useMemo(() => (D && p.kantor ? D.area.map((a) => nilaiArea(A, p, a, (id) => D.unit[id])).sort((x, y) => y.skor - x.skor || x.t - y.t) : []), [D, A, p.kantor, p.pasangan, p.adaP, p.moda, p.anak]);
   const cocok = areas.filter((r) => r.tMax <= p.maxMenit);
   const rankOf = useMemo(() => new Map(areas.map((r, i) => [r.a.id, i + 1])), [areas]);
@@ -400,17 +445,19 @@ export default function App() {
   onPickMove.current = () => {
     if (!map.current) return;
     const ll = pickCenter(), named = skipRev.current; skipRev.current = null;
-    if (named) { setPk({ lon: ll.lng, lat: ll.lat, n: named }); return; }
+    if (named) { setPk({ lon: ll.lng, lat: ll.lat, n: named.n, a: named.a || alamat(null, D?.kec?.features, ll.lng, ll.lat) }); return; }
     setPk({ lon: ll.lng, lat: ll.lat, n: '', busy: true });
     clearTimeout(revT.current);
     revT.current = setTimeout(async () => {
-      let n = `Titik di peta (${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)})`;
+      const kec = D?.kec?.features;
+      let n = 'Titik di peta', a = [alamat(null, kec, ll.lng, ll.lat), `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`].filter(Boolean).join(' · ');
       try {
         const j = await (await fetch(`https://photon.komoot.io/reverse?lon=${ll.lng.toFixed(6)}&lat=${ll.lat.toFixed(6)}&limit=1`)).json();
         const q = j.features?.[0]?.properties;
-        if (q) { const nm = q.name || [q.street, q.housenumber].filter(Boolean).join(' '); const sb = [q.district || q.locality, q.city].filter(Boolean).join(', '); if (nm || sb) n = [nm, sb].filter(Boolean).join(', '); }
+        if (q?.name && !(GENERIK.test(q.name.trim()) && q.street)) { n = q.name; a = alamat(q, kec, ll.lng, ll.lat); }
+        else if (q?.street) { n = jalan(q.street) + noRumah(q.housenumber); a = alamat(q, kec, ll.lng, ll.lat, true); }
       } catch {}
-      setPk((x) => (x && x.lon === ll.lng && x.lat === ll.lat ? { ...x, n, busy: false } : x));
+      setPk((x) => (x && x.lon === ll.lng && x.lat === ll.lat ? { ...x, n, a, busy: false } : x));
     }, 350);
   };
   const startPick = (who, at) => {
@@ -419,23 +466,23 @@ export default function App() {
     const run = () => {
       const m = map.current; if (!m || !ready.current) { setTimeout(run, 200); return; }
       m.resize(); m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-      skipRev.current = own?.n || null;
+      skipRev.current = own?.n ? { n: own.n, a: own.a } : null;
       m.easeTo({ center: o ? [o.lon, o.lat] : [106.815, -6.232], zoom: o ? 16 : 13.5, offset: pinOff(), duration: 0 });
       setTimeout(() => onPickMove.current?.(), 30);
     };
     setTimeout(run, 60);
   };
-  const flyPick = (v) => { skipRev.current = v.n; map.current?.easeTo({ center: [v.lon, v.lat], zoom: 16, offset: pinOff(), duration: 700 }); };
+  const flyPick = (v) => { skipRev.current = { n: v.n, a: v.a }; map.current?.easeTo({ center: [v.lon, v.lat], zoom: 16, offset: pinOff(), duration: 700 }); };
   const confirmPick = () => {
     if (!pk || pk.busy) return; const who = picking;
-    up({ [who]: { n: pk.n, lon: pk.lon, lat: pk.lat }, ...(who === 'kantor' ? { area: null, pick: null } : { adaP: true }) });
+    up({ [who]: { n: pk.n, a: pk.a || '', lon: pk.lon, lat: pk.lat }, ...(who === 'kantor' ? { area: null, pick: null } : { adaP: true }) });
     if (isMob && step === 2) { if (who === 'kantor' && p.adaP) startPick('pasangan', { lon: pk.lon, lat: pk.lat }); else go(3); return; }
     setPicking(null);
   };
   // pin pemilih ikut tinggi kartu bawah; peta digeser agar titik di bawah pin tidak berubah
   useEffect(() => {
     if (!picking) return;
-    const upd = () => { const y = pinOff()[1], d = y - pyRef.current; if (!d) return; pyRef.current = y; setPy(y); const m = map.current; if (m && ready.current) { skipRev.current = pkRef.current?.n || null; m.panBy([0, -d], { duration: 0 }); } };
+    const upd = () => { const y = pinOff()[1], d = y - pyRef.current; if (!d) return; pyRef.current = y; setPy(y); const m = map.current; if (m && ready.current) { skipRev.current = pkRef.current?.n ? { n: pkRef.current.n, a: pkRef.current.a } : null; m.panBy([0, -d], { duration: 0 }); } };
     upd(); const pc = document.querySelector('.pcard'); const ro = new ResizeObserver(upd); if (pc) ro.observe(pc); addEventListener('resize', upd);
     return () => { ro.disconnect(); removeEventListener('resize', upd); };
   }, [picking, isMob]);
@@ -587,15 +634,16 @@ export default function App() {
       {p.hunian === 'kpr' && p.disewakan === 'ya' && <Uang id="sl" req err={cekUang && kurangUang.includes('sewaLama')} label="Pendapatan sewa rumah lama per bulan *" value={p.sewaLama} onChange={(v) => up({ sewaLama: v })} />}
       {cekUang && kurangUang.length > 0 && <p className="errmsg">Lengkapi isian bertanda * dulu.</p>}
     </>, <>
-      <Num id="tmp" label="Waktu ke kantor (sekali jalan)" value={p.tempuh} step={5} onChange={(v) => up({ tempuh: v })} unit="mnt" />
+      <Num id="tmp" req err={cekUang && kurangTempuh} label="Waktu ke kantor (sekali jalan) *" value={p.tempuh} max={300} ph="contoh: 45" onChange={(v) => up({ tempuh: v })} unit="mnt" />
       <div className="f"><span className="lab">Moda ke kantor</span><div className="seg sm">{MODA.map(([v, l]) => <button key={v} aria-pressed={p.moda === v} onClick={() => up({ moda: v })}>{l}</button>)}</div></div>
+      {cekUang && kurangTempuh && <p className="errmsg">Isi waktu ke kantor (lebih dari 0 menit).</p>}
     </>];
     body = <>
       <Head noInfo={isMob} t={<>{SUB1[sub]} <small className="mut">{sub + 1}/3</small></>} info="Langkah 1 · Profil">{infoProfil}</Head>
       {sub === 0 && <p className="note intro">Isi profil singkat dalam 3 bagian, lalu pilih lokasi kantor. Data hanya disimpan di perangkat ini.</p>}
       {s1[sub]}
     </>;
-    const lanjut = (fn) => () => { if (sub === 1 && kurangUang.length) { setCekUang(true); return; } setCekUang(false); fn(); };
+    const lanjut = (fn) => () => { if ((sub === 1 && kurangUang.length) || (sub === 2 && kurangTempuh)) { setCekUang(true); return; } setCekUang(false); fn(); };
     foot = <>{sub ? <button className="btn ghost" onClick={() => setSub(sub - 1)} aria-label="Kembali">←</button> : <span />}{sub < 2 ? <button className="btn" onClick={lanjut(() => setSub(sub + 1))}>Lanjut: {SUB1[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={lanjut(() => (kurangUang.length ? (setCekUang(true), setSub(1)) : go(2)))}>Lanjut: lokasi kantor →</button>}</>;
   } else if (step === 2) {
     body = <>
@@ -836,6 +884,7 @@ export default function App() {
           {isMob && step === 2 && <div className="dtop in"><span className="grow">Langkah 2 dari 4 · <b>Kantor{picking === 'pasangan' ? ' pasangan' : ''}</b></span><Info title="Langkah 2 · Kantor">{infoKantor}</Info></div>}
           <small>Lokasi kantor {picking === 'kantor' ? 'Anda' : 'pasangan'}</small>
           <b>{!pk || pk.busy ? 'Mencari nama tempat…' : pk.n}</b>
+          {pk && !pk.busy && pk.a && <span className="pk-a">{pk.a}</span>}
           {pk?.err ? <span className="errtxt">{pk.err}</span> : <span className="note">Geser peta sampai pin tepat di kantor{picking === 'kantor' ? ', atau pilih cepat:' : '.'}</span>}
           {isMob && step === 2 && picking === 'kantor' && <div className="chips hs" aria-label="Pilihan cepat">{KANTOR_CEPAT.map((k) => <button key={k[0]} onClick={() => flyPick({ n: k[0], lon: k[1], lat: k[2] })}>{k[0]}</button>)}</div>}
           <div className="row mfoot">
