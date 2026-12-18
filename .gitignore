@@ -8,3 +8,5 @@ pipeline/cache
 *.pkl
 .vercel
 .claude
+# bahan referensi lokal (video & slide), tidak di-push. Hanya folder di root, bukan public/data
+/data/

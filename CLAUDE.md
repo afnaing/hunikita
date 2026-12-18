@@ -68,8 +68,8 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - Regulasi alih fungsi: PP 27/2014 jo. PP 28/2020 & PMK 115/PMK.06/2020 (pemanfaatan BMN: sewa, pinjam pakai, KSP, BGS/BSG, KSPI); PP 16/2021 (perubahan fungsi → PBG perubahan + SLF); Perpres 38/2015 (KPBU); Pergub DKI 31/2022 (RDTR); UU 1/2011; UU 20/2011.
 - Temuan penting: dengan FLPP, cicilan rusun subsidi tipe 36 di bawah 30% penghasilan sasaran → hambatannya **pasokan/lahan**, bukan pembiayaan. Ini argumen utama untuk peran pemerintah.
 
-## Status (6 Des 2026)
-- [x] Data GIS DKI + Bodetabek diolah; 338 kandidat gedung, 39 tampil; area.json 42 kecamatan.
+## Status (19 Des 2026)
+- [x] Data GIS DKI + Bodetabek diolah; 397 kandidat di kandidat.json = 338 gedung (39 tampil) + 59 lahan (semua tampil, 2 kurasi) → 98 tampil; area.json 42 kecamatan.
 - [x] Apps Script terpasang, token cocok; Sheet tab Asumsi & Kandidat terisi.
 - [x] GitHub `afnaing/hunikita` (main); Vercel `hunikita-topaz.vercel.app` (vercel.json memaksa framework nextjs; Next 15.5.29 karena CVE-2025-66478).
 - [x] Redesain v2: alur 4 langkah berbasis area + Solusi, profil anak & status hunian, UI HP ringkas.
@@ -82,4 +82,5 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 ## Hal yang perlu diingat
 - Okupansi per gedung tidak tersedia terbuka → semua kandidat berlabel ilustratif; jangan klaim gedung kosong.
 - Waktu tempuh = jarak garis lurus × faktor belok ÷ kecepatan moda (estimasi, tulis jujur).
+- Folder `data/` di root (di-gitignore sebagai `/data/`, bukan `public/data/`): bahan referensi lokal — video prototipe awal & slide pitch deck (update 19 Des 2026). Jangan di-commit.
 - Prototipe v1 (HTML tunggal, hanya Jaksel) masih ada sebagai artifact claude.ai — sudah digantikan versi ini.

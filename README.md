@@ -6,7 +6,7 @@ dekat tempat kerja, dengan mengalihfungsikan gedung dan lahan yang kurang terman
 ## Arsitektur
 ```
 GitHub ──► Vercel (Next.js)
-            ├─ Halaman: / (peta + alur 5 langkah), /kebijakan, /asumsi
+            ├─ Halaman: / (peta + alur 4 langkah: Profil → Kantor → Area → Solusi), /kebijakan, /asumsi
             ├─ Peta: MapLibre + basemap OpenFreeMap; pencarian: daftar tempat OSM + Photon
             ├─ Data GIS statis: public/data/*.json (hasil pipeline)
             └─ API: POST /api/tanggapan, GET /api/config ──► Google Apps Script ──► Google Sheet
@@ -34,5 +34,7 @@ pip install osmium geopandas pyogrio
 python pipeline/extract.py jabodetabek.osm.pbf raw.pkl   # PBF dari extract.bbbike.org
 python pipeline/load.py raw.pkl G.pkl
 python pipeline/build_data.py G.pkl                      # menulis public/data/*.json
+node pipeline/build_lahan.mjs                            # lahan kosong (+ --unduh untuk ambil ulang dari Overpass)
+node pipeline/build_area.mjs                             # ringkasan 42 kecamatan (area.json)
 ```
-Sumber: © OpenStreetMap contributors (ODbL). Kandidat gedung bersifat ilustratif; okupansi per gedung tidak tersedia terbuka.
+Sumber: © OpenStreetMap contributors (ODbL). Kandidat gedung dan lahan bersifat ilustratif; okupansi per gedung tidak tersedia terbuka.

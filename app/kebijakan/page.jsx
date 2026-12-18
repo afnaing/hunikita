@@ -98,9 +98,10 @@ export default function Kebijakan() {
         <Card id="metode" no="9" t="Data, metode & keterbatasan" s="OSM, rumus waktu tempuh, kapasitas">
           <ul>
             <li>Gedung, stasiun, halte, sekolah, fasilitas kesehatan, batas wilayah: OpenStreetMap (Desember 2026). Basemap: OpenFreeMap. Pencarian: daftar tempat OSM + Photon.</li>
-            <li>Area = 42 kecamatan DKI. Waktu tempuh dari stasiun terbaik di area (KRL/MRT/LRT) atau titik tengah area (motor/mobil). Potensi unit = kapasitas gedung terpetakan di area. Harga unit mengikuti batas harga rusun subsidi per kota.</li>
+            <li>Area = 42 kecamatan DKI. Waktu tempuh dari stasiun terbaik di area (KRL/MRT/LRT) atau titik tengah area (motor/mobil). Potensi unit = kapasitas gedung kandidat ditambah potensi lahan kosong yang terpetakan di area. Harga unit mengikuti batas harga rusun subsidi per kota.</li>
             <li>Kandidat gedung disaring otomatis (gedung pemerintah/kantor swasta, di luar kawasan premium, ≤ 1 km dari stasiun, tapak ≥ 500 m² atau ≥ 4 lantai) lalu dipilih tim. <b>Okupansi per gedung tidak tersedia terbuka</b> — kandidat ilustratif.</li>
-            <li>Kapasitas: luas lantai × 50% dialihfungsikan × 65% efisiensi ÷ 30 m². Lantai kosong di OSM diasumsikan 4.</li>
+            <li>Kapasitas gedung: luas lantai × 50% dialihfungsikan × 65% efisiensi ÷ 30 m². Lantai kosong di OSM diasumsikan 4.</li>
+            <li>Lahan kosong: poligon OSM <code>landuse=greenfield</code> ≥ 3.000 m² di DKI yang &lt;25% tertutup bangunan, ditambah lahan yang diberitakan untuk program perumahan. Potensi unit = luas × KLB 3,5 × 70% efisiensi ÷ 36 m² (asumsi, lihat Asumsi & data). Kepemilikan dan status lahan belum diverifikasi — ilustratif.</li>
             <li>Waktu tempuh & ongkos: jarak garis lurus × faktor belok ÷ kecepatan rata-rata moda. Bukan rute sebenarnya.</li>
           </ul>
         </Card>
@@ -119,7 +120,7 @@ export default function Kebijakan() {
             <dt>Kenapa skema B/C "tidak memenuhi"?</dt><dd>Skema C hanya untuk MBR (≤ Rp 12 jt lajang / Rp 14 jt menikah). B dan C hanya untuk yang belum punya rumah. Pemilik KPR tetap bisa memakai Skema A (sewa).</dd>
             <dt>Area yang saya mau tidak muncul.</dt><dd>Naikkan <b>waktu tempuh maksimal</b> di langkah Area, atau ketuk wilayahnya di peta.</dd>
             <dt>Waktu tempuhnya terasa tidak tepat.</dt><dd>Waktu tempuh dihitung kasar dari jarak garis lurus dan kecepatan rata-rata, bukan rute sebenarnya.</dd>
-            <dt>Di HP panelnya menutupi peta.</dt><dd>Tarik garis kecil di atas panel ke bawah, atau ketuk garis itu untuk mengecilkan panel.</dd>
+            <dt>Di HP kartu bawah menutupi peta.</dt><dd>Di langkah Area, tekan <b>Daftar</b> atau <b>Lihat di peta</b> untuk berganti tampilan. Di langkah Solusi, tekan <b>Jelajahi lokasi di peta</b> untuk melihat peta penuh dan fasilitas sekitar.</dd>
             <dt>Bagaimana mengulang dari awal?</dt><dd>Setelah mengajukan minat dan mengirim masukan, tekan <b>Mulai simulasi baru</b>.</dd>
           </dl>
         </Card>
