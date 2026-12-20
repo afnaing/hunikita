@@ -561,7 +561,7 @@ export default function App() {
     if (kurang.length) { setFb({ s: 'err', msg: 'Lengkapi dulu: ' + kurang.join(', ') + '.' }); return; }
     const kh = f.khawatir.map((k) => (k === 'Lainnya' && f.khLain.trim() ? 'Lainnya: ' + f.khLain.trim() : k)).join('; ');
     setFb({ s: 'busy', msg: '' });
-    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, paham_cicilan: f.paham, prioritas: f.prioritas, biaya_maks_jt: f.maks, pra_pesan: f.pesan, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
+    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, paham_cicilan: f.paham, prioritas: f.prioritas, biaya_maks_jt: f.maks, pra_pesan: f.pesan, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : { diajukan: 'tidak' }) }));
     setFb({ s: 'ok', msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : 'Terima kasih, masukan Anda tersimpan.' });
   };
   const jawab = [f.minat, f.pasokan, f.paham, f.prioritas, f.maks, f.pesan, f.khawatir.length && (!f.khawatir.includes('Lainnya') || f.khLain.trim())].filter(Boolean).length;
@@ -777,6 +777,7 @@ export default function App() {
           <div className="lokmini"><span className="tag mid">{tierTag}</span><b>{nm(sel)}</b><small>{c.nama} · {jenisLok(c)}</small></div>
           <dl className="simf"><div><dt>Unit</dt><dd>{tipe} m² · {rpPenuh(sim.harga)}</dd></div><div><dt>Cicilan</dt><dd>{rp(sim.cicilan)}/bln · {sim.tenor} th · {kpr.k === 'flpp' ? `${kpr.bunga}% tetap` : kpr.n}</dd></div><div><dt>Uang muka</dt><dd>{kl.dpBantu ? 'Rp0 · ' + kl.dpBantu : rpPenuh(sim.dp)}</dd></div></dl>
         </div>
+        {kl.ok && <>
         <fieldset className="q ket"><legend><span>Ketentuan keterjangkauan *</span></legend>
           {KETENTUAN.map(([k, t, d]) => <label key={k} className="check"><input type="checkbox" checked={reg[k]} onChange={(e) => setReg({ ...reg, [k]: e.target.checked })} disabled={aju.s === 'ok'} /><span><b>{t}</b><small>{d}</small></span></label>)}
         </fieldset>
@@ -787,12 +788,14 @@ export default function App() {
         <div className="f"><label className="lab" htmlFor="em">Email <span className="mut">(opsional, agar bisa dihubungi)</span></label>
           <input id="em" type="email" inputMode="email" autoComplete="email" placeholder="nama@contoh.com" maxLength={120} value={reg.email} onChange={(e) => setReg({ ...reg, email: e.target.value })} aria-invalid={!emailOk} disabled={aju.s === 'ok'} />
           <span className="note">Dengan mengisi email, Anda setuju dihubungi tim HUNIKITA untuk penelitian ini. Tidak dibagikan ke pihak lain.</span></div>
+        </>}
         {aju.s === 'err' && <p className="errmsg">{aju.msg}</p>}
         {aju.s === 'ok' && <div className="done4"><span aria-hidden="true">✓</span><b>Minat tercatat · {aju.ref}</b><small>Data minat per lokasi dipakai untuk perencanaan pembangunan (simulasi). {aju.msg}</small>
           {fb.s === 'ok' ? <button className="btn wide" onClick={reset}>Mulai simulasi baru</button> : <button className="btn wide" onClick={() => setFbOpen(true)}>Isi masukan singkat →</button>}</div>}
-        {!kl.ok && <p className="errmsg">Profil Anda belum memenuhi syarat program, jadi daftar minat tidak bisa dikirim.</p>}
+        {!kl.ok && <div className="errmsg">Profil Anda belum memenuhi syarat program, jadi daftar minat tidak bisa dikirim. Pendapat Anda tetap kami butuhkan untuk menguji ide ini.
+          {fb.s === 'ok' ? <button className="btn wide" onClick={reset}>Mulai simulasi baru</button> : <button className="btn wide" onClick={() => setFbOpen(true)}>Beri masukan saja →</button>}</div>}
       </>;
-      foot = <><button className="btn ghost" onClick={() => go(4)} aria-label="Kembali ke simulasi">←</button>{aju.s === 'ok' ? <button className={'btn' + (fb.s === 'ok' ? ' ok' : '')} onClick={() => (fb.s === 'ok' ? reset() : setFbOpen(true))}>{fb.s === 'ok' ? '✓ Selesai · mulai baru' : 'Isi masukan →'}</button> : <button className="btn" onClick={daftar} disabled={aju.s === 'busy' || !kl.ok}>{aju.s === 'busy' ? 'Mengirim…' : 'Daftar minat (simulasi)'}</button>}</>;
+      foot = <><button className="btn ghost" onClick={() => go(4)} aria-label="Kembali ke simulasi">←</button>{aju.s === 'ok' ? <button className={'btn' + (fb.s === 'ok' ? ' ok' : '')} onClick={() => (fb.s === 'ok' ? reset() : setFbOpen(true))}>{fb.s === 'ok' ? '✓ Selesai · mulai baru' : 'Isi masukan →'}</button> : !kl.ok ? <button className={'btn' + (fb.s === 'ok' ? ' ok' : '')} onClick={() => (fb.s === 'ok' ? reset() : setFbOpen(true))}>{fb.s === 'ok' ? '✓ Selesai · mulai baru' : 'Beri masukan saja →'}</button> : <button className="btn" onClick={daftar} disabled={aju.s === 'busy'}>{aju.s === 'busy' ? 'Mengirim…' : 'Daftar minat (simulasi)'}</button>}</>;
     }
     if (sec4 && SEC4[sec4]) popup2 = <Modal title={SEC4[sec4][0]} onClose={() => setSec4(null)}>{SEC4[sec4][2]}</Modal>;
     popup = fbOpen && <Modal title={fb.s === 'ok' ? 'Terima kasih' : 'Bantu kami menguji ide ini'} onClose={() => setFbOpen(false)}>
