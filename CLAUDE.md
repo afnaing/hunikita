@@ -4,13 +4,13 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 
 ## Konteks
 - Tugas mata kuliah S2 Manajemen (Universitas Bakrie), metode **design thinking**, tema **SDG 11 – affordable housing**.
-- Tenggat: **Minggu sore, 6 Desember 2026**. Prototipe didemokan langsung ke narasumber dan linknya dikirim ke dosen.
+- Tenggat awal 6 Des 2026 (lewat). Kini: uji prototipe ke 5–8 pekerja (Jan–Mar 2027, slide 14 deck). Prototipe didemokan ke narasumber dan linknya dikirim ke dosen.
 - Pemilik: Ale. Gaya kerja: langsung, jujur, tanpa basa-basi; cek kelayakan di awal.
 
 ## Hasil tahap design thinking
 - **Empathize:** wawancara pekerja.
 - **Define — masalah:** harga rumah di sekitar Jakarta Selatan tidak sejalan dengan kemampuan finansial.
-- **Sasaran:** pekerja di Jakarta Selatan, penghasilan Rp 12–15 juta/bulan, usia 25–45.
+- **Sasaran (deck 20 Des):** pekerja di Jakarta Selatan, penghasilan Rp 12–20 juta/bulan, usia 25–40, berkeluarga. Persona Raka (28) & Sinta (26).
 - **Early adopter:** karyawan Jaksel, perantau, 25–35 tahun, sudah berkeluarga, masih mengontrak/sewa di Jaksel.
 - **Ideate:** subsidi pemerintah untuk hunian layak (tapak/vertikal) — memanfaatkan lahan kosong atau mengalihfungsikan gedung perkantoran/bangunan berokupansi rendah menjadi hunian.
 - **Goal prototipe (disepakati):** HUNIKITA adalah prototipe layanan dari program pemerintah yang menyediakan hunian vertikal terjangkau dekat tempat kerja dengan memanfaatkan gedung & lahan kurang termanfaatkan di Jakarta. Memperlihatkan bagaimana pekerja mengakses program itu dan menguji apakah solusi ini **diinginkan** (desirability), **layak dijalankan pemerintah berdasarkan regulasi** (feasibility), dan **terjangkau** (viability).
@@ -44,6 +44,8 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
 - **v13 (7 Des):** isian angka (`Num`, waktu ke kantor) berupa teks numerik: bisa dikosongkan, kosong = belum diisi (wajib > 0, `kurangTempuh`), placeholder contoh, bukan "0". Pencarian kantor ala Google Maps: tiap hasil = nama + jenis (chip) + alamat lengkap (`alamat()`: jalan & nomor, kelurahan, Kec., kota dari `kecamatan.geojson`, kode pos dari Photon); hasil gazetteer dilengkapi alamat Photon (nama sama ≤300 m) atau reverse (maks 3, di-cache). Nama OSM generik ("Kantor", "Gedung", `GENERIK`) diganti nama jalan. Alamat ikut disimpan (`kantor.a`) dan tampil di kartu pemilih & lokasi terpilih.
 - **v14 (7 Des):** memilih hasil pencarian menutup keyboard HP (blur). Langkah 3 HP: bar kartu menampilkan "N area / durasi maks. ke kantor" di samping stepper menit. Langkah 4: pemilih **Lokasi contoh** (select + tombol ‹ ›, opsi "Tanpa contoh (info area)" + optgroup gedung/lahan dengan menit & keterangan; daftar `contoh` = 5 gedung + 3 lahan teratas, sama dengan langkah 3, `geserContoh`); di mode Jelajahi HP tombol ‹ › di kepala `.xcard` dengan penanda "Gedung contoh n/N". Rekomendasi, biaya, waktu, dan menu ikut berubah.
 
+- **v15 (20 Des, selaras deck & video v2 di `data/`):** alur internal 5 langkah ditampilkan 4: **1 Cek kelayakan** (sub Kelayakan/Kondisi sekarang/Keluarga + kantor = step 1–2 internal; field baru: sudah punya rumah `punya`, BPJS TK ≥1 th `bpjs`, KTP DKI `ktpDki`; hunian sewa | keluarga | milik) → **2 Lokasi dekat stasiun** (kandidat gedung/lahan ≤ `jalanMaks` 800 m dari stasiun, urut waktu transum ke kantor ≤ `maxMenit` 30; nama "HuniKita <stasiun>" + nama asli; lingkaran 800 m; peringkat kecamatan dihapus) → **3 Simulasi cicilan** (tipe 21/36/45, harga = luas × harga kota tanpa diskon, uang muka Rp0 bila PUMP/FPPR, tenor slider, cicilan + bar 30%, grafik tetap vs mengambang, menu Bandingkan biaya/Gedung/Syarat/Kunci keterjangkauan) → **4 Daftar minat** (3 ketentuan wajib, perusahaan wajib, email opsional → HK-xxxx "Minat tercatat" → kuesioner 7 pertanyaan: minat, gedung vs lahan, paham tetap vs mengambang, prioritas, biaya maks, pra-pesan, kekhawatiran). Skema A/B/C diganti **Tier 1** (≤ MBR → FLPP rusun 6% tetap s.d. 40 th) / **Tier 2** (MBR–Rp 20 jt → KPR MLT bila BPJS TK, atau komersial 7,5% 3 th lalu 12%); punya rumah atau >Rp 20 jt = tidak memenuhi. FPPR hanya KTP DKI ≤ Rp 14,8 jt. Kurasi baru: Hunian Manggarai (`berjalan`, preseden, 3.784 unit) & eks rumah jabatan DPR Kalibata (perkiraan). /kebijakan ditulis ulang mengikuti deck (persona, 5 pilar, tier, why now, model bisnis 400 unit, SDG 11, peta jalan 2027).
+
 ## Arsitektur
 - Next.js 15 (App Router, JS) di Vercel; repo `github.com/afnaing/hunikita`.
 - Peta: `maplibre-gl` + basemap OpenFreeMap (`tiles.openfreemap.org/styles/positron`), fallback latar polos bila gagal.
@@ -61,15 +63,16 @@ Baca file ini dulu sebelum mengubah apa pun. Bahasa kerja: Bahasa Indonesia.
   Input PBF: BBBike, kotak 106.36,-6.69 – 107.69,-5.88 (±208 MB, tidak di-commit). Layer BIG saat ini hanya Jakarta Selatan (65 kelurahan); kota lain memakai batas OSM.
 
 ## Angka & sumber kunci
-- Batas MBR Jabodetabek: Rp 12 jt lajang / Rp 14 jt menikah (Permen PKP 5/2025).
+- Batas MBR Jabodetabek: Rp 12 jt lajang / Rp 14 jt menikah (Permen PKP 5/2025). Batas program (Tier 2): Rp 20 jt.
 - Batas harga rusun subsidi Jaksel/Jakbar Rp 14 jt/m², Jakpus 14,5, Jaktim/Jakut 13,5; luas 21–45 m² (Kepmen PKP 23/KPTS/M/2026).
-- Rumah tapak subsidi Jabodetabek Rp 185 jt. Bunga FLPP 5% (beberapa sumber: rusun 6% — belum pasti).
+- Rumah tapak subsidi Jabodetabek Rp 185 jt (FLPP 5%). **FLPP rusun 6% tetap, tenor s.d. 40 th** (Kepmen PKP 1721/KPTS/M/2026; Komite Tapera Jun 2026). KPR MLT BPJS TK: plafon Rp 500 jt, s.d. 30 th, BI-Rate (6,25% sejak 16 Des 2026) + maks. 5%; PUMP s.d. Rp 150 jt, JHT ≥1 th. Contoh deck: Rp 504 jt, 6%, 480 bln → Rp 2.773.077.
 - Okupansi kantor non-CBD Jaksel ±75,8%, stok ±1,56 jt m² (CBRE Q1 2026).
 - Regulasi alih fungsi: PP 27/2014 jo. PP 28/2020 & PMK 115/PMK.06/2020 (pemanfaatan BMN: sewa, pinjam pakai, KSP, BGS/BSG, KSPI); PP 16/2021 (perubahan fungsi → PBG perubahan + SLF); Perpres 38/2015 (KPBU); Pergub DKI 31/2022 (RDTR); UU 1/2011; UU 20/2011.
 - Temuan penting: dengan FLPP, cicilan rusun subsidi tipe 36 di bawah 30% penghasilan sasaran → hambatannya **pasokan/lahan**, bukan pembiayaan. Ini argumen utama untuk peran pemerintah.
 
-## Status (19 Des 2026)
-- [x] Data GIS DKI + Bodetabek diolah; 397 kandidat di kandidat.json = 338 gedung (39 tampil) + 59 lahan (semua tampil, 2 kurasi) → 98 tampil; area.json 42 kecamatan.
+## Status (20 Des 2026)
+- [x] Data GIS DKI + Bodetabek diolah; 399 kandidat di kandidat.json = 338 gedung (39 tampil) + 61 lahan (semua tampil, 4 kurasi) → 100 tampil; area.json 42 kecamatan (tidak lagi dipakai di alur v15).
+- [ ] v15: jalankan ulang `setup` Apps Script agar kolom & asumsi baru (bungaFlpp, tenorFlpp, bungaMlt, jalanMaks, fpprMaks, dst.) masuk Sheet; nilai lama (diskon, sewaM2, bungaC, …) boleh dihapus dari tab Asumsi.
 - [x] Apps Script terpasang, token cocok; Sheet tab Asumsi & Kandidat terisi.
 - [x] GitHub `afnaing/hunikita` (main); Vercel `hunikita-topaz.vercel.app` (vercel.json memaksa framework nextjs; Next 15.5.29 karena CVE-2025-66478).
 - [x] Redesain v2: alur 4 langkah berbasis area + Solusi, profil anak & status hunian, UI HP ringkas.

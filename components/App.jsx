@@ -2,26 +2,30 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import maplibregl from 'maplibre-gl';
-import Link from 'next/link';
 import { A0, PINGGIRAN, KANTOR_CEPAT } from '@/lib/asumsi';
-import { JEN, ANAK, anakIdx, normAnak, hav, rp, tipeAuto, skema, rekomendasi, nilai, nilaiArea, sekarang, pinggiran, biayaHunikita, mbrOf } from '@/lib/calc';
+import { JEN, ANAK, normAnak, hav, rp, rpPenuh, tipeAuto, mbrOf, kelayakan, opsiKpr, simulasi, bandingMengambang, nilaiLokasi, sekarang, pinggiran } from '@/lib/calc';
 import { FloorPlan, UnitPlan } from '@/components/Plans';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const BLANK = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef1f5' } }] };
 const MODA_COL = { MRT: '#0a5cff', KRL: '#e6261f', LRT: '#ffb400' };
-const KH = ['Keamanan & struktur gedung', 'Ukuran unit', 'Status kepemilikan', 'Sekolah & lingkungan', 'Parkir', 'Proses seleksi penghuni', 'Biaya pengelolaan (IPL)', 'Cicilan rumah lama', 'Lainnya'];
-const PRIO = ['Dekat kantor', 'Biaya paling murah', 'Unit lebih luas', 'Bisa jadi milik'];
-const PASOKAN = [['Gedung alih fungsi', 'Gedung alih fungsi', 'Lebih cepat siap, dekat pusat kota'], ['Bangunan baru di lahan kosong', 'Bangunan baru di lahan kosong', 'Lebih lama dibangun, unit bisa lebih banyak'], ['Sama saja', 'Sama saja']];
-const NAMES = ['Profil', 'Kantor', 'Area', 'Solusi'];
-const HUNIAN = [['sewa', 'Sewa/kos'], ['kpr', 'KPR/milik'], ['keluarga', 'Keluarga']];
+const KH = ['Keamanan & struktur gedung', 'Ukuran unit', 'Lama tenor (40 tahun)', 'Sekolah & lingkungan', 'Parkir', 'Proses seleksi & verifikasi', 'Biaya pengelolaan (IPL)', 'Aturan wajib dihuni & jual kembali', 'Lainnya'];
+const PRIO = ['Dekat kantor', 'Cicilan pasti (tetap)', 'Harga paling murah', 'Unit lebih luas', 'Kualitas lingkungan'];
+const PASOKAN = [['Gedung alih fungsi', 'Gedung kantor yang dialihfungsikan', 'Lebih cepat siap, di tengah kota'], ['Bangunan baru di lahan kosong', 'Bangunan baru di lahan negara', 'Lebih lama dibangun, unit bisa lebih banyak'], ['Sama saja', 'Sama saja']];
+const PAHAM = [['benar', 'Cicilan tetap tidak berubah sampai lunas; cicilan mengambang bisa naik saat bunga naik'], ['sama', 'Keduanya sama saja'], ['belum', 'Belum paham bedanya']];
+const PESAN = [['ya', 'Ya, bersedia pra-pesan bila lokasi ini dibangun'], ['mungkin', 'Mungkin, perlu informasi lebih'], ['tidak', 'Tidak bersedia']];
+// langkah internal: 1 profil, 2 kantor, 3 lokasi, 4 simulasi, 5 daftar → ditampilkan sebagai 4 langkah
+const NAMES = ['Cek kelayakan', 'Lokasi dekat stasiun', 'Simulasi cicilan', 'Daftar minat'];
+const dispOf = (s) => (s <= 2 ? 1 : s - 1);
+const HUNIAN = [['sewa', 'Sewa/kos'], ['keluarga', 'Keluarga'], ['milik', 'Rumah sendiri']];
 const MODA = [['transit', 'Transum'], ['motor', 'Motor'], ['mobil', 'Mobil']];
-const LAY0 = { MRT: true, KRL: true, LRT: true, gedung: true, lahan: true, sekolah: true, kesehatan: true, halte: false };
-const PROTO = <><b>PROTOTYPE</b> - bukan layanan resmi. <Link href="/kebijakan#ketentuan">Ketentuan</Link> · <Link href="/kebijakan#bantuan">Bantuan</Link></>;
+const YT = [['ya', 'Ya'], ['tidak', 'Tidak']];
+const LAY0 = { MRT: true, KRL: true, LRT: true, gedung: true, lahan: true, sekolah: true, kesehatan: true, halte: false, radius: true };
+const KETENTUAN = [['k1', 'Wajib dihuni sendiri', 'Unit untuk tempat tinggal keluarga pembeli, bukan investasi.'], ['k2', 'Tidak untuk sewa harian', 'Unit tidak boleh disewakan harian/mingguan agar lingkungan nyaman bagi keluarga.'], ['k3', 'Jual kembali dengan formula harga', 'Bila dijual, harga mengikuti formula program supaya unit tetap terjangkau bagi pembeli berikutnya.']];
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const pinSvg = (c, l) => `<svg width="30" height="40" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 2 23.5 2 14.5a13 13 0 0 1 26 0C28 23.5 15 39 15 39Z" fill="${c}" stroke="#fff" stroke-width="2.5"/><text x="15" y="19.5" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${l}</text></svg>`;
-/** Ikon peta digambar di kanvas lalu dipasang sebagai layer WebGL (ikut mulus saat zoom, tidak seperti penanda HTML) */
+/** Ikon peta digambar di kanvas lalu dipasang sebagai layer WebGL */
 const icon = (w, h, draw) => { const r = 2, c = document.createElement('canvas'); c.width = w * r; c.height = h * r; const x = c.getContext('2d'); x.scale(r, r); draw(x); return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) }; };
 const pinImg = (col, l) => icon(32, 42, (x) => {
   const pth = new Path2D('M16 39.5C16 39.5 3 24.5 3 15.5a13 13 0 0 1 26 0C29 24.5 16 39.5 16 39.5Z');
@@ -33,13 +37,11 @@ const boxImg = (col, s) => icon(s + 8, s + 8, (x) => {
   const rr = s * 0.27; x.beginPath(); x.moveTo(4 + rr, 4); x.arcTo(4 + s, 4, 4 + s, 4 + s, rr); x.arcTo(4 + s, 4 + s, 4, 4 + s, rr); x.arcTo(4, 4 + s, 4, 4, rr); x.arcTo(4, 4, 4 + s, 4, rr); x.closePath(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill();
   x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
 });
-/** penanda lahan kosong: belah ketupat hijau */
 const lhnImg = (col, s) => icon(s + 8, s + 8, (x) => {
   const c = s / 2 + 4; x.beginPath(); x.moveTo(c, 4); x.lineTo(4 + s, c); x.lineTo(c, 4 + s); x.lineTo(4, c); x.closePath();
   x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 3; x.fillStyle = col; x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke();
 });
 const isLahan = (c) => c?.jenis === 'lahan';
-/** Ikon fasilitas per jenis tempat (warna mengikuti peta OSM: pendidikan cokelat, kesehatan merah). */
 const FAS = {
   tk: { t: 'TK', c: '#a8641c', l: 'TK/PAUD', g: 'sekolah' }, sd: { t: 'SD', c: '#8a4f12', l: 'SD', g: 'sekolah' },
   smp: { t: 'SMP', c: '#734a08', l: 'SMP', g: 'sekolah' }, sma: { t: 'SMA', c: '#5c3a06', l: 'SMA/SMK', g: 'sekolah' },
@@ -54,31 +56,34 @@ const fasImg = (f) => {
     x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 2; x.fillStyle = f.c; x.fill(); x.shadowColor = 'transparent';
     x.lineWidth = 1.5; x.strokeStyle = f.k || '#fff'; x.stroke();
     x.fillStyle = f.k || '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `800 ${f.t === '+' ? 17 : f.t.length > 2 ? 9.5 : 11}px system-ui, sans-serif`; x.fillText(f.t, 2 + tw / 2, 2 + h / 2 + (f.t === '+' ? 0.5 : 0.5));
+    x.font = `800 ${f.t === '+' ? 17 : f.t.length > 2 ? 9.5 : 11}px system-ui, sans-serif`; x.fillText(f.t, 2 + tw / 2, 2 + h / 2 + 0.5);
   });
 };
 function inRing(x, y, r) { let o = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) o = !o; } return o; }
 const inGeom = (g, x, y) => !!g && (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).some((pl) => inRing(x, y, pl[0]) && !pl.slice(1).some((h) => inRing(x, y, h)));
 const jarak = (m) => (m >= 1000 ? (m / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' km' : Math.round(m / 10) * 10 + ' m');
-/** potensi unit lahan kosong: luas × KLB × efisiensi ÷ luas unit bruto (kecuali angka resmi dari sumber) */
 const unitLahan = (A, k) => (k.unitTetap ? k.unit : Math.round((k.luas * A.klbLahan * (A.efLahan / 100)) / A.luasUnitLahan / 10) * 10);
 const fmtM2 = (v) => (v >= 10000 ? (v / 10000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' ha' : Math.round(v).toLocaleString('id-ID') + ' m²');
 const fc = (features) => ({ type: 'FeatureCollection', features });
 const pt = (lon, lat, properties) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } });
+/** lingkaran (poligon) berjari-jari m meter */
+const circ = (lon, lat, m) => [Array.from({ length: 65 }, (_, i) => { const a = (i / 64) * 2 * Math.PI, d = m / 1000 / 110.57; return [lon + (Math.cos(a) * d) / Math.cos((lat * Math.PI) / 180), lat + Math.sin(a) * d]; })];
 const Pin = ({ c, l }) => <span className="pin" dangerouslySetInnerHTML={{ __html: pinSvg(c, l) }} />;
-const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
-const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: ['SD'], inc: 13.5, hunian: 'sewa', sewa: 3.5, disewakan: null, sewaLama: '', tempuh: 55, moda: 'motor', tipe: null, skema: null, maxMenit: 45, area: null, pick: null, ping: null };
-const F0 = { minat: 0, pasokan: '', skema: null, maks: '', prioritas: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '', email: '' };
+// nama stasiun tanpa nama sponsor (hak penamaan)
+const stBase = (n) => n.replace(/\s+(Bank Syariah Indonesia|Bank Jakarta|Mastercard|BCA|BNI|BRI|Mandiri|TUKU|Astra)$/i, '');
+const jenisLok = (c) => (c.berjalan ? 'Proyek berjalan · lahan BUMN' : isLahan(c) ? `Bangunan baru · ${c.kurasi ? 'lahan ' + c.kep : 'lahan kosong'}` : `Alih fungsi gedung · ${c.kep === 'pemerintah' ? 'aset pemerintah' : 'gedung swasta'}`);
+const P0 = { kantor: null, pasangan: null, adaP: false, status: 'menikah', anak: [], inc: 12.5, punya: 'belum', bpjs: 'ya', ktpDki: 'tidak', hunian: 'sewa', sewa: 3.5, tempuh: 55, moda: 'motor', tipe: null, kpr: null, tenor: null, maxMenit: 30, jenis: 'semua', pick: null, ping: null };
+const F0 = { minat: 0, pasokan: '', paham: '', prioritas: '', maks: '', pesan: '', khawatir: [], khLain: '', kom: '', nama: '', hp: '' };
+const R0 = { k1: false, k2: false, k3: false, perusahaan: '', email: '' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-/** Posisi ujung pin pemilih relatif pusat peta. Desktop: tengah area di kanan panel. HP: tengah ruang peta yang terlihat (antara kotak cari dan kartu bawah). */
 const pinOff = () => {
   if (innerWidth > 760) return [227, 0];
   const mp = document.querySelector('.stage>.map'), pc = document.querySelector('.pcard'), pt = document.querySelector('.ptop');
   if (!mp || !pc) return [0, 0];
   const r = mp.getBoundingClientRect(), top = (pt ? pt.getBoundingClientRect().bottom : r.top) - r.top, bot = pc.getBoundingClientRect().top - r.top;
-  return [0, Math.round(top + (bot - top) * 0.42 - r.height / 2 + 24)]; // sedikit di atas tengah agar jauh dari kartu bawah
+  return [0, Math.round(top + (bot - top) * 0.42 - r.height / 2 + 24)];
 };
-const SUB1 = ['Keluarga', 'Keuangan', 'Perjalanan ke kantor'];
+const SUB1 = ['Kelayakan', 'Kondisi sekarang', 'Keluarga'];
 
 /* ---------------- data ---------------- */
 function useData() {
@@ -86,12 +91,8 @@ function useData() {
   const [cfg, setCfg] = useState(null);
   useEffect(() => {
     const get = (f) => fetch('/data/' + f).then((r) => r.json());
-    Promise.all([get('kandidat.json'), get('stasiun.json'), get('kecamatan.geojson'), get('kota.geojson'), get('area.json'), get('mask.geojson'), get('lahan.geojson').catch(() => null)])
-      .then(([kand, st, kec, kota, area, mask, lahan]) => {
-        const kecF = { ...kec, features: kec.features.map((f) => ({ ...f, properties: { ...f.properties, id: slug(f.properties.nama) } })) };
-        setD({ kand, st, kec: kecF, kota, area, mask, lahan });
-      });
-    // asumsi & kurasi kandidat dari Sheet: tidak menahan peta; diterapkan begitu tiba
+    Promise.all([get('kandidat.json'), get('stasiun.json'), get('kecamatan.geojson'), get('kota.geojson'), get('mask.geojson'), get('lahan.geojson').catch(() => null)])
+      .then(([kand, st, kec, kota, mask, lahan]) => setD({ kand, st, kec, kota, mask, lahan }));
     fetch('/api/config').then((r) => r.json()).catch(() => ({ sumber: 'bawaan' })).then(setCfg);
   }, []);
   return useMemo(() => {
@@ -101,22 +102,18 @@ function useData() {
     const useSheet = c.kandidat && Object.keys(c.kandidat).length > 0;
     const all = d.kand.map((k) => {
       const s = useSheet ? c.kandidat[k.id] : null;
-      // lahan yang belum dimasukkan ke Sheet memakai pilihan bawaan
       const tampil = useSheet && (s || !isLahan(k)) ? !!s?.tampil : k.tampil;
       return { ...k, nama: (s && s.nama) || k.nama, catatan: s?.catatan || '', tampil, unit: isLahan(k) ? unitLahan(A, k) : k.unit };
     });
-    const unit = Object.fromEntries(all.map((k) => [k.id, k.unit]));
-    return { ...d, A, all, cand: all.filter((k) => k.tampil), unit, sumber: c.sumber };
+    return { ...d, A, all, cand: all.filter((k) => k.tampil), sumber: c.sumber };
   }, [d, cfg]);
 }
 let lazy = {};
 const loadLazy = (f) => (lazy[f] ||= fetch('/data/' + f).then((r) => r.json()));
 
 /* ---------------- search ---------------- */
-// Alamat ala Google Maps: "Jl. M.H. Thamrin No. 1, Kec. Menteng, Jakarta Pusat 10310"
 const KOTA_RE = /Jakarta (Pusat|Utara|Barat|Selatan|Timur)|Kepulauan Seribu|Tangerang Selatan|Tangerang|Bogor|Depok|Bekasi/i;
 const JENIS = { office: 'Kantor', company: 'Kantor', government: 'Kantor pemerintah', bank: 'Bank', mall: 'Mal', hospital: 'Rumah sakit', university: 'Kampus', college: 'Kampus', school: 'Sekolah', station: 'Stasiun', hotel: 'Hotel', commercial: 'Kawasan komersial', apartments: 'Apartemen', residential: 'Permukiman', primary: 'Jalan', secondary: 'Jalan', tertiary: 'Jalan', residential_road: 'Jalan' };
-// nama OSM yang terlalu umum ("Kantor", "Gedung") tidak membantu membedakan tempat
 const GENERIK = /^(kantor|gedung|toko|warung|parkir(an)?|rumah|bangunan|gudang|pos|ruko|office|building)$/i;
 const noRumah = (h) => (h ? (/^\d/.test(h) ? ' No. ' : ' ') + h : '');
 const jalan = (t) => (t || '').replace(/^Jalan\s+/i, 'Jl. ').replace(/^Gang\s+/i, 'Gg. ');
@@ -157,14 +154,12 @@ function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
           const n = gen ? jalan(p.street) + (p.street ? noRumah(p.housenumber) : '') : p.name;
           if (!n) continue;
           const x = { n, cat: JENIS[p.osm_value] || (p.osm_key === 'highway' ? 'Jalan' : '') || (gen && p.name) || '', lon, lat, a: alamat(p, kec, lon, lat, gen) };
-          // nama sama & berdekatan dengan hasil lokal → lengkapi alamat hasil lokal, jangan dobel
           const twin = loc.find((l) => l.n.toLowerCase() === n.toLowerCase() && hav(l.lon, l.lat, lon, lat) < 0.3);
           if (twin) { twin.a = x.a; twin.lokal = false; } else if (!on.some((o) => o.n === x.n && o.a === x.a)) on.push(x);
         }
       } catch {}
       if (!masih()) return;
       setRes([...loc, ...on].slice(0, 9));
-      // hasil lokal yang belum punya nama jalan: lengkapi dari reverse geocoding (maks 3)
       await Promise.all(loc.filter((l) => l.lokal).slice(0, 3).map(async (l) => {
         const p = await reverse(l.lon, l.lat);
         if (p?.street) l.a = alamat({ street: p.street, housenumber: p.housenumber, postcode: p.postcode, district: p.district, city: p.city }, kec, l.lon, l.lat);
@@ -172,7 +167,7 @@ function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
       if (masih()) setRes((cur) => cur.map((x) => ({ ...x })));
     }, 280);
   }, [q]);
-  const pick = (x) => { document.activeElement?.blur?.(); onPick({ n: x.n, a: x.a, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); }; // blur → keyboard HP tertutup
+  const pick = (x) => { document.activeElement?.blur?.(); onPick({ n: x.n, a: x.a, lon: x.lon, lat: x.lat }); setQ(''); setRes([]); };
   return (
     <div className="f">
       {!bare && <span className="lab">{label}</span>}
@@ -192,7 +187,6 @@ function Search({ value, onPick, label, color, letter, onMapPick, bare }) {
   );
 }
 
-/** Input Rupiah berformat (2.500.000); nilai disimpan dalam juta */
 const Uang = ({ id, label, value, onChange, unit = '/bln', hint, err, req, ph = 'isi nominal' }) => (
   <div className={'fld' + (err ? ' bad' : '')}><label className="lab" htmlFor={id}>{label}</label>
     <div className="unit rp"><b>Rp</b><input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder={ph}
@@ -200,15 +194,17 @@ const Uang = ({ id, label, value, onChange, unit = '/bln', hint, err, req, ph = 
       aria-required={req || undefined} aria-invalid={err || undefined}
       onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 10); onChange(d ? +d / 1e6 : ''); }} /><span>{unit}</span></div>{hint && <p className="note">{hint}</p>}</div>
 );
-/** Input bilangan bulat: boleh dikosongkan saat mengetik (kosong = belum diisi, bukan 0) */
 const Num = ({ id, label, value, onChange, unit, max = 999, hint, err, req, ph = '' }) => (
   <div className={'fld' + (err ? ' bad' : '')}><label className="lab" htmlFor={id}>{label}</label>
     <div className="unit"><input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder={ph} value={value === '' || value == null ? '' : value}
       aria-required={req || undefined} aria-invalid={err || undefined}
       onChange={(e) => { const d = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, String(max).length); onChange(d === '' ? '' : Math.min(max, +d)); }} />{unit && <span>{unit}</span>}</div>{hint && <p className="note">{hint}</p>}</div>
 );
+const Seg = ({ label, items, value, onPick, hint }) => (
+  <div className="f"><span className="lab">{label}</span><div className="seg sm">{items.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(v)}>{l}</button>)}</div>{hint && <p className="note">{hint}</p>}</div>
+);
 
-/* ---------------- kuesioner masukan ---------------- */
+/* ---------------- kuesioner ---------------- */
 const Tanya = ({ n, t, hint, opsional, done, children }) => (
   <fieldset className={'q' + (done ? ' done' : '')}><legend><i aria-hidden="true">{done ? '✓' : n}</i><span>{t}{opsional ? <em> (opsional)</em> : ' *'}{hint && <small>{hint}</small>}</span></legend>{children}</fieldset>
 );
@@ -227,78 +223,91 @@ function Modal({ title, onClose, children }) {
       <div className="mbox"><div className="mhead"><h3>{title}</h3><button className="x" onClick={onClose} aria-label="Tutup">×</button></div><div className="mbody">{children}</div></div>
     </div>, document.body);
 }
-/** Tombol "?" bulat: membuka popup penjelasan */
 function Info({ title, children }) {
   const [o, setO] = useState(false);
   return <><button type="button" className="qi" onClick={() => setO(true)} aria-label={'Penjelasan: ' + title}>?</button>{o && <Modal title={title} onClose={() => setO(false)}>{children}</Modal>}</>;
 }
 const Head = ({ t, info, children, noInfo }) => <div className="hrow"><h2>{t}</h2>{!noInfo && <Info title={info}>{children}</Info>}</div>;
 
+/** Grafik kecil: cicilan tetap HUNIKITA vs KPR biasa (bunga tetap awal lalu mengambang) */
+function GrafikCicilan({ tetap, awal, naik, naikMaks, thFix, n }) {
+  const W = 300, H = 120, L = 34, B = 20, top = Math.max(tetap, naikMaks) * 1.12, x = (t) => L + ((W - L - 6) * t) / n, y = (v) => H - B - ((H - B - 8) * v) / top;
+  const tk = [0, thFix, Math.round(n / 2), n].filter((v, i, a) => a.indexOf(v) === i);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="gcic" role="img" aria-label={`Cicilan tetap ${rp(tetap)} sepanjang ${n} tahun; KPR biasa ${rp(awal)} lalu ${rp(naik)}–${rp(naikMaks)} setelah tahun ke-${thFix}`}>
+      <line x1={L} x2={W - 6} y1={H - B} y2={H - B} stroke="#c9d0da" />
+      {tk.map((t) => <text key={t} x={x(t)} y={H - 6} fontSize="9" textAnchor={t === n ? 'end' : 'middle'} fill="#5b6270">{t ? 'th ' + t : '0'}</text>)}
+      <polygon points={`${x(thFix)},${y(naik)} ${x(n)},${y(naik)} ${x(n)},${y(naikMaks)} ${x(thFix)},${y(naikMaks)}`} fill="#e6261f" opacity=".14" />
+      <polyline points={`${x(0)},${y(awal)} ${x(thFix)},${y(awal)} ${x(thFix)},${y(naik)} ${x(n)},${y(naik)}`} fill="none" stroke="#e6261f" strokeWidth="2.2" strokeDasharray="4 3" />
+      <line x1={x(0)} x2={x(n)} y1={y(tetap)} y2={y(tetap)} stroke="#0b7a7d" strokeWidth="3" />
+      <text x={L - 4} y={y(tetap) + 3} fontSize="9" textAnchor="end" fill="#0b7a7d" fontWeight="700">{(tetap / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })}</text>
+      <text x={L - 4} y={y(naikMaks) + 3} fontSize="9" textAnchor="end" fill="#e6261f" fontWeight="700">{(naikMaks / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })}</text>
+      <text x={W - 8} y={8} fontSize="9" textAnchor="end" fill="#5b6270">Rp jt/bln</text>
+    </svg>
+  );
+}
+
 /* ---------------- main ---------------- */
 export default function App() {
   const D = useData();
-  const [p, setP] = useState(() => { const s = store.get('hk-profil'); return s ? { ...P0, ...s, ...(s.disewakan === undefined && s.hunian === 'keluarga' && !s.sewa ? { sewa: '' } : {}), anak: (s.anak || []).map(normAnak), area: null, pick: null } : P0; });
+  const [p, setP] = useState(() => { const s = store.get('hk-profil2'); return s ? { ...P0, ...s, anak: (s.anak || []).map(normAnak), pick: null } : P0; });
   const [step, setStep] = useState(1); const [maxStep, setMaxStep] = useState(1);
   const [picking, setPicking] = useState(null);
-  const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [view4, setView4] = useState('ringkas'); const [fasData, setFasData] = useState(null); const northEl = useRef(); const [sub, setSub] = useState(0); const [cekUang, setCekUang] = useState(false); const [pk, setPk] = useState(null);
-  const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const areaRef = useRef(null); const pkRef = useRef(null);
+  const [isMob, setIsMob] = useState(false); const [view3, setView3] = useState('peta'); const [view4, setView4] = useState('ringkas'); const [fasData, setFasData] = useState(null); const northEl = useRef(); const [sub, setSub] = useState(0); const [cek, setCek] = useState(false); const [pk, setPk] = useState(null);
+  const trackEl = useRef(); const trackT = useRef(); const skipRev = useRef(null); const revT = useRef(); const onPickMove = useRef(); const pickIdRef = useRef(null); const pkRef = useRef(null);
   useEffect(() => { const q = matchMedia('(max-width:760px)'); const f = () => setIsMob(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
-  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'form' : step === 2 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : step === 4 && view4 === 'peta' ? 'explore' : 'sheet';
+  const mode = picking ? 'pick' : !isMob ? 'desk' : step === 1 ? 'form' : step === 2 ? 'pick' : step === 3 ? (view3 === 'peta' ? 'map' : 'form') : step === 4 ? (view4 === 'peta' ? 'explore' : 'sheet') : 'form';
   const [sec4, setSec4] = useState(null);
   const [py, setPy] = useState(0); const pyRef = useRef(0);
   const [legend, setLegend] = useState(false);
   const [lay, setLay] = useState(LAY0);
-  const [ajuOpen, setAjuOpen] = useState(false);
+  const [fbOpen, setFbOpen] = useState(false);
   const [f, setF] = useState(F0);
+  const [reg, setReg] = useState(R0);
   const [aju, setAju] = useState({ s: '', ref: '', msg: '' });
   const [fb, setFb] = useState({ s: '', msg: '' });
   const [sesi, setSesi] = useState(uid);
   const up = (o) => setP((x) => ({ ...x, ...o }));
-  const stageEl = useRef(); const mapEl = useRef(); const map = useRef(); const markers = useRef([]); const ready = useRef(false); const pickRef = useRef(null); const stepRef = useRef(1); const bodyEl = useRef();
-  pickRef.current = picking; stepRef.current = step; areaRef.current = p.area; pkRef.current = pk;
+  const stageEl = useRef(); const mapEl = useRef(); const map = useRef(); const ready = useRef(false); const pickRef = useRef(null); const stepRef = useRef(1); const bodyEl = useRef();
+  pickRef.current = picking; stepRef.current = step; pickIdRef.current = p.pick; pkRef.current = pk;
 
-  useEffect(() => { store.set('hk-profil', { ...p, area: null, pick: null }); }, [p]);
+  useEffect(() => { store.set('hk-profil2', { ...p, pick: null }); }, [p]);
 
   const A = D?.A || A0;
-  const tipe = p.tipe || tipeAuto(p);
-  // isian uang wajib di profil: kosong tidak dibaca 0
-  const kurangUang = [p.sewa === '' || p.sewa == null ? 'sewa' : null, p.hunian === 'kpr' && !p.disewakan ? 'disewakan' : null, p.hunian === 'kpr' && p.disewakan === 'ya' && !(p.sewaLama > 0) ? 'sewaLama' : null].filter(Boolean);
-  const kurangTempuh = !(p.tempuh > 0);
-  const profilOk = !kurangUang.length && !kurangTempuh;
-  const areas = useMemo(() => (D && p.kantor ? D.area.map((a) => nilaiArea(A, p, a, (id) => D.unit[id])).sort((x, y) => y.skor - x.skor || x.t - y.t) : []), [D, A, p.kantor, p.pasangan, p.adaP, p.moda, p.anak]);
-  const cocok = areas.filter((r) => r.tMax <= p.maxMenit);
-  const rankOf = useMemo(() => new Map(areas.map((r, i) => [r.a.id, i + 1])), [areas]);
-  const ar = areas.find((r) => r.a.id === p.area);
-  const gedung = useMemo(() => (D && ar ? D.cand.filter((c) => ar.a.kand.includes(c.id)).map((c) => nilai(A, p, c)).sort((x, y) => y.skor - x.skor) : []), [D, A, ar, p]);
-  const sel = gedung.find((r) => r.c.id === p.pick);
-  // contoh yang ditawarkan (sama dengan daftar langkah 3): 5 gedung + 3 lahan teratas
-  const contoh = useMemo(() => { const l = [...gedung.filter((g) => !isLahan(g.c)).slice(0, 5), ...gedung.filter((g) => isLahan(g.c)).slice(0, 3)]; return sel && !l.includes(sel) ? [...l, sel] : l; }, [gedung, sel]);
-  const geserContoh = (d) => { const ids = [null, ...contoh.map((g) => g.c.id)], i = ids.indexOf(p.pick ?? null); up({ pick: ids[(i + d + ids.length) % ids.length] }); };
-  // jumlah semua kandidat di area (untuk potensi unit) dan yang ditampilkan sebagai contoh
-  const lhnId = (id) => id.startsWith('lw') || id.startsWith('lr') || id.startsWith('k-');
-  const nGed = ar ? ar.a.kand.filter((id) => !lhnId(id)).length : 0, nLhn = ar ? ar.a.kand.length - nGed : 0;
-  const cLhn = gedung.filter((g) => isLahan(g.c)).length;
-  const jumlahContoh = gedung.length === cLhn || !cLhn ? gedung.length + (cLhn ? ' lahan' : ' gedung') : `${gedung.length - cLhn} gedung, ${cLhn} lahan`;
-  const ketContoh = (c) => (isLahan(c) ? `Lahan ${fmtM2(c.luas)}${c.kurasi ? ' · ' + c.kep : ''}` : c.kep === 'pemerintah' ? 'Aset pemerintah' : 'Gedung swasta');
+  const kl = kelayakan(A, p);
+  const kurangSewa = p.hunian !== 'milik' && (p.sewa === '' || p.sewa == null), kurangTempuh = !(p.tempuh > 0);
+  const profilOk = !kurangSewa && !kurangTempuh;
+  // lokasi HUNIKITA: kandidat ≤ jalanMaks dari stasiun, diurutkan menurut waktu ke kantor (transum)
+  const lokAll = useMemo(() => (D && p.kantor ? D.cand.filter((c) => c.st?.[0] && c.st[0][2] <= A.jalanMaks).map((c) => nilaiLokasi(A, p, c)).sort((x, y) => x.tMax - y.tMax) : []), [D, A, p.kantor, p.pasangan, p.adaP]);
+  const label = useMemo(() => {
+    const m = new Map(), n = {};
+    for (const r of lokAll) { if (r.c.berjalan) { m.set(r.c.id, r.c.nama); continue; } const b = 'HuniKita ' + stBase(r.st[0]); n[b] = (n[b] || 0) + 1; m.set(r.c.id, n[b] > 1 ? `${b} ${n[b]}` : b); }
+    return m;
+  }, [lokAll]);
+  const nm = (r) => label.get(r.c.id) || r.c.nama;
+  const lok = lokAll.filter((r) => r.tMax <= p.maxMenit && (p.jenis === 'semua' || (p.jenis === 'lahan') === isLahan(r.c)));
+  const sel = lokAll.find((r) => r.c.id === p.pick);
   const stIdx = useMemo(() => Object.fromEntries((D?.st || []).map((s) => [s[0], { lon: s[2], lat: s[3] }])), [D]);
-  const kota = ar?.a.kota || 'Selatan';
-  const sk = useMemo(() => skema(A, p, tipe, kota), [A, p, tipe, kota]);
-  const rek = rekomendasi(sk, p.skema);
-  const trip = sel ? { ...sel.tr[0], from: { lon: sel.c.lon, lat: sel.c.lat } } : ar?.tr[0];
-  const tripP = sel ? sel.tr[1] : ar?.tr[1];
-  // fasilitas langkah 4: sekitar gedung/lahan contoh (sekolah ≤1 km, kesehatan ≤2 km) atau di dalam kecamatan
-  useEffect(() => { if (step === 4 && !fasData) Promise.all([loadLazy('sekolah.json'), loadLazy('faskes.json')]).then(([sc, fk]) => setFasData({ sc, fk })); }, [step, fasData]);
+  const geser = (d) => { const ids = lok.map((r) => r.c.id); if (!ids.length) return; const i = ids.indexOf(p.pick); up({ pick: ids[(i + d + ids.length) % ids.length] }); };
+  // simulasi
+  const tipe = p.tipe || tipeAuto(p);
+  const opsi = opsiKpr(A, p, kl.tier);
+  const kpr = opsi.find((o) => o.k === p.kpr && o.ok) || opsi.find((o) => o.ok) || opsi[opsi.length - 1];
+  const tenor = Math.min(p.tenor || kpr.tenorMaks, kpr.tenorMaks);
+  const sim = simulasi(A, p, tipe, sel?.c.kota || 'Selatan', kpr, tenor, kl.dpBantu);
+  const flt = bandingMengambang(A, sim.pokok, sim.tenor);
+  const inc = p.inc * 1e6, pct = (sim.cicilan / inc) * 100;
+  // fasilitas di sekitar lokasi terpilih (sekolah ≤1 km, kesehatan ≤2 km)
+  useEffect(() => { if (step >= 3 && !fasData) Promise.all([loadLazy('sekolah.json'), loadLazy('faskes.json')]).then(([sc, fk]) => setFasData({ sc, fk })); }, [step, fasData]);
   const fas = useMemo(() => {
-    if (!fasData || step !== 4 || !ar) return [];
-    const g = sel ? null : D.kec.features.find((f) => f.properties.id === ar.a.id)?.geometry, bb = ar.a.bb;
-    const ok = (x, y, km) => (sel ? hav(sel.c.lon, sel.c.lat, x, y) <= km : x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3] && inGeom(g, x, y));
-    const d = (x, y) => (sel ? ' · ' + jarak(hav(sel.c.lon, sel.c.lat, x, y) * 1000) : '');
+    if (!fasData || step < 3 || step > 4 || !sel) return [];
+    const c = sel.c, d = (x, y) => hav(c.lon, c.lat, x, y);
     return [
-      ...fasData.sc.filter((q) => q[2] < 4 && ok(q[0], q[1], 1)).map((q) => ({ k: SK_KIND[q[2]], lon: q[0], lat: q[1], n: `${q[3]} — ${FAS[SK_KIND[q[2]]].l}${d(q[0], q[1])}`, pr: 2 })),
-      ...fasData.fk.filter((q) => q[2] < 3 && ok(q[0], q[1], 2)).map((q) => ({ k: FK_KIND[q[2]], lon: q[0], lat: q[1], n: `${q[3]} — ${FAS[FK_KIND[q[2]]].l}${d(q[0], q[1])}`, pr: q[2] === 2 ? 3 : 1 })),
+      ...fasData.sc.filter((q) => q[2] < 4 && d(q[0], q[1]) <= 1).map((q) => ({ k: SK_KIND[q[2]], lon: q[0], lat: q[1], n: `${q[3]} — ${FAS[SK_KIND[q[2]]].l} · ${jarak(d(q[0], q[1]) * 1000)}`, pr: 2 })),
+      ...fasData.fk.filter((q) => q[2] < 3 && d(q[0], q[1]) <= 2).map((q) => ({ k: FK_KIND[q[2]], lon: q[0], lat: q[1], n: `${q[3]} — ${FAS[FK_KIND[q[2]]].l} · ${jarak(d(q[0], q[1]) * 1000)}`, pr: q[2] === 2 ? 3 : 1 })),
     ];
-  }, [fasData, step, ar, sel, D]);
-  const fasN = useMemo(() => { const n = {}; fas.forEach((f) => { n[f.k] = (n[f.k] || 0) + 1; }); return n; }, [fas]);
+  }, [fasData, step, sel]);
+  const fasN = useMemo(() => { const n = {}; fas.forEach((x) => { n[x.k] = (n[x.k] || 0) + 1; }); return n; }, [fas]);
 
   /* ---------- map init ---------- */
   const [tick, setTick] = useState(0);
@@ -314,24 +323,23 @@ export default function App() {
     const addLayers = () => {
       loaded = true; clearTimeout(fb);
       const hasGlyph = !!m.getStyle().glyphs;
-      const empty = { type: 'FeatureCollection', features: [] };
+      const empty = fc([]);
       m.addSource('mask', { type: 'geojson', data: D.mask });
       m.addLayer({ id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#f4f6f9', 'fill-opacity': 0.72 } });
       m.addSource('kota', { type: 'geojson', data: D.kota });
       m.addSource('kec', { type: 'geojson', data: D.kec });
-      m.addLayer({ id: 'kec-fill', type: 'fill', source: 'kec', paint: { 'fill-color': ['case', ['==', ['get', 'id'], ''], '#0e5a88', '#0b7a7d'], 'fill-opacity': 0 } });
       m.addLayer({ id: 'kec-line', type: 'line', source: 'kec', paint: { 'line-color': '#8b95a5', 'line-width': 0.7, 'line-dasharray': [2, 2] } });
       m.addLayer({ id: 'kota-line', type: 'line', source: 'kota', paint: { 'line-color': '#121418', 'line-width': 1.6, 'line-opacity': 0.55 } });
-      m.addLayer({ id: 'kec-sel', type: 'line', source: 'kec', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#0e5a88', 'line-width': 3 } });
-      m.addSource('st', { type: 'geojson', data: { type: 'FeatureCollection', features: D.st.map((s) => ({ type: 'Feature', properties: { n: s[0], m: s[1] }, geometry: { type: 'Point', coordinates: [s[2], s[3]] } })) } });
-      for (const id of ['halte', 'fac', 'route', 'ring']) m.addSource(id, { type: 'geojson', data: empty });
+      m.addSource('st', { type: 'geojson', data: fc(D.st.map((s) => pt(s[2], s[3], { n: s[0], m: s[1] }))) });
+      for (const id of ['halte', 'fac', 'route', 'ring', 'ged', 'pins']) m.addSource(id, { type: 'geojson', data: empty });
       m.addSource('lahan', { type: 'geojson', data: D.lahan || empty });
+      m.addLayer({ id: 'ring-fill', type: 'fill', source: 'ring', paint: { 'fill-color': '#0b7a7d', 'fill-opacity': ['case', ['get', 'on'], 0.13, 0.06] } });
+      m.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#0b7a7d', 'line-width': ['case', ['get', 'on'], 1.8, 1], 'line-opacity': 0.7, 'line-dasharray': [3, 2] } });
       m.addLayer({ id: 'lahan-fill', type: 'fill', source: 'lahan', filter: ['in', ['get', 'id'], ['literal', []]], paint: { 'fill-color': '#4cb848', 'fill-opacity': ['case', ['==', ['get', 'id'], ''], 0.45, 0.25] } });
       m.addLayer({ id: 'lahan-line', type: 'line', source: 'lahan', filter: ['in', ['get', 'id'], ['literal', []]], paint: { 'line-color': '#2e8a2b', 'line-width': 1.5 } });
-      m.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#0b7a7d', 'line-width': 1.5, 'line-dasharray': [3, 2] } });
       m.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'halte', type: 'circle', source: 'halte', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 15, 4], 'circle-color': '#5b6270', 'circle-opacity': 0.7 } });
-      for (const [k, f] of Object.entries(FAS)) m.addImage('fas-' + k, fasImg(f), { pixelRatio: 2 });
+      for (const [k, x] of Object.entries(FAS)) m.addImage('fas-' + k, fasImg(x), { pixelRatio: 2 });
       m.addLayer({ id: 'fac', type: 'symbol', source: 'fac', layout: { 'icon-image': ['concat', 'fas-', ['get', 'k']], 'icon-padding': 1, 'symbol-sort-key': ['get', 'pr'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 15, 1.05] } });
       m.addLayer({ id: 'st', type: 'circle', source: 'st', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.5, 15, 7], 'circle-color': ['match', ['get', 'm'], 'MRT', MODA_COL.MRT, 'LRT', MODA_COL.LRT, MODA_COL.KRL], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
       if (hasGlyph) {
@@ -341,24 +349,17 @@ export default function App() {
       m.addImage('pin-K', pinImg('#0e5a88', 'K'), { pixelRatio: 2 }); m.addImage('pin-P', pinImg('#c48a00', 'P'), { pixelRatio: 2 });
       m.addImage('ged', boxImg('#121418', 20), { pixelRatio: 2 }); m.addImage('ged-sel', boxImg('#0b7a7d', 28), { pixelRatio: 2 });
       m.addImage('lhn', lhnImg('#3d9a39', 22), { pixelRatio: 2 }); m.addImage('lhn-sel', lhnImg('#0b7a7d', 30), { pixelRatio: 2 });
-      for (const id of ['ged', 'rank', 'pins']) m.addSource(id, { type: 'geojson', data: empty });
       m.addLayer({ id: 'ged', type: 'symbol', source: 'ged', layout: { 'icon-image': ['case', ['get', 'l'], ['case', ['get', 'sel'], 'lhn-sel', 'lhn'], ['case', ['get', 'sel'], 'ged-sel', 'ged']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] } });
-      m.addLayer({ id: 'rank-c', type: 'circle', source: 'rank', paint: { 'circle-radius': 13, 'circle-color': '#0b7a7d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-      if (hasGlyph) m.addLayer({ id: 'rank-t', type: 'symbol', source: 'rank', layout: { 'text-field': ['to-string', ['get', 'r']], 'text-size': 13, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff' } });
       m.addLayer({ id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
-      m.on('click', 'ged', (e) => { const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, pick: x.pick === id ? null : id })); });
-      m.on('click', 'rank-c', (e) => { const id = e.features[0]?.properties.id; if (id && !pickRef.current) setP((x) => ({ ...x, area: id, pick: null })); });
-      for (const id of ['ged', 'rank-c']) { m.on('mouseenter', id, () => { m.getCanvas().style.cursor = 'pointer'; }); m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; }); }
+      m.on('click', 'ged', (e) => { const id = e.features[0]?.properties.id; if (id && !pickRef.current) setP((x) => ({ ...x, pick: id })); });
       const pop = new maplibregl.Popup({ closeButton: false, offset: 10 });
       const lab = (pr) => (pr.m ? `Stasiun ${pr.n} (${pr.m})` : pr.h ? 'Halte ' + pr.n : pr.n);
       for (const id of ['st', 'fac', 'ged', 'halte']) {
         m.on('mouseenter', id, (e) => { m.getCanvas().style.cursor = 'pointer'; if (!mobile()) pop.setLngLat(e.lngLat).setText(lab(e.features[0].properties)).addTo(m); });
         m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; if (!mobile()) pop.remove(); });
       }
-      // HP: ketuk titik untuk melihat namanya
       const tap = new maplibregl.Popup({ closeButton: false, offset: 12, maxWidth: '240px' });
       for (const id of ['st', 'fac', 'halte']) m.on('click', id, (e) => { if (mobile() && !pickRef.current) tap.setLngLat(e.features[0].geometry.coordinates).setText(lab(e.features[0].properties)).addTo(m); });
-      m.on('click', 'kec-fill', (e) => { if (pickRef.current || stepRef.current !== 3 || m.queryRenderedFeatures(e.point, { layers: ['ged', 'rank-c'] }).length) return; const id = e.features[0]?.properties.id; if (id) setP((x) => ({ ...x, area: id, pick: null })); });
       mapEl.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       ready.current = true; setTick((t) => t + 1);
     };
@@ -374,31 +375,24 @@ export default function App() {
   /* ---------- map sync ---------- */
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
-    // kantor
     m.getSource('pins')?.setData(fc([['kantor', 'K'], ['pasangan', 'P']].filter(([k]) => p[k] && (k === 'kantor' || p.adaP) && picking !== k).map(([k, l]) => pt(p[k].lon, p[k].lat, { img: 'pin-' + l, n: p[k].n }))));
-    // area: isi warna sesuai kecocokan
-    const ok = new Set(step >= 3 ? cocok.slice(0, 10).map((r) => r.a.id) : []);
-    const selId = step >= 3 && p.area ? p.area : '';
-    m.setPaintProperty('kec-fill', 'fill-color', ['case', ['==', ['get', 'id'], selId], '#0e5a88', '#0b7a7d']);
-    m.setPaintProperty('kec-fill', 'fill-opacity', ['case', ['==', ['get', 'id'], selId], 0.16, ['in', ['get', 'id'], ['literal', [...ok]]], 0.1, 0]);
-    m.setFilter('kec-sel', ['==', ['get', 'id'], selId]);
-    m.getSource('rank')?.setData(fc(step === 3 ? cocok.slice(0, 10).filter((r) => r.a.id !== p.area).map((r) => pt(r.a.anc[0], r.a.anc[1], { id: r.a.id, r: rankOf.get(r.a.id), n: r.a.nama })) : []));
-    // gedung contoh di area terpilih
-    const vis = step >= 3 && ar ? gedung.filter((g) => (isLahan(g.c) ? lay.lahan : lay.gedung)) : [];
-    m.getSource('ged')?.setData(fc(vis.map((g) => pt(g.c.lon, g.c.lat, { id: g.c.id, sel: g.c.id === p.pick, l: isLahan(g.c), n: (isLahan(g.c) ? 'Lahan contoh: ' : 'Gedung contoh: ') + g.c.nama }))));
-    const lids = vis.filter((g) => isLahan(g.c)).map((g) => g.c.id);
+    // lokasi HUNIKITA (langkah ≥3): daftar yang lolos filter + lokasi terpilih
+    const list = step >= 3 ? (sel && !lok.includes(sel) ? [...lok, sel] : lok) : [];
+    const vis = list.filter((r) => (isLahan(r.c) ? lay.lahan : lay.gedung) || r === sel);
+    m.getSource('ged')?.setData(fc(vis.map((r) => pt(r.c.lon, r.c.lat, { id: r.c.id, sel: r.c.id === p.pick, l: isLahan(r.c), n: `${nm(r)} — ${r.c.nama}` }))));
+    const lids = vis.filter((r) => isLahan(r.c)).map((r) => r.c.id);
     for (const id of ['lahan-fill', 'lahan-line']) m.setFilter(id, ['in', ['get', 'id'], ['literal', lids]]);
     m.setPaintProperty('lahan-fill', 'fill-opacity', ['case', ['==', ['get', 'id'], p.pick || ''], 0.45, 0.25]);
-    // rute
-    const feats = [];
-    const line = (a, b, c) => feats.push({ type: 'Feature', properties: { c }, geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] } });
-    if (step >= 3 && trip && p.kantor) { line(trip.from, p.kantor, '#0e5a88'); if (p.adaP && p.pasangan) line(sel ? trip.from : (ar.tr[1]?.from || trip.from), p.pasangan, '#c48a00'); }
+    // radius jalan kaki di sekitar stasiun lokasi
+    const sts = new Map(); if (lay.radius) for (const r of list.slice(0, 60)) { const s = stIdx[r.st[0]]; if (s && !sts.has(r.st[0])) sts.set(r.st[0], { ...s, on: r === sel }); else if (s && r === sel) sts.get(r.st[0]).on = true; }
+    m.getSource('ring')?.setData(fc([...sts.values()].map((s) => ({ type: 'Feature', properties: { on: !!s.on }, geometry: { type: 'Polygon', coordinates: circ(s.lon, s.lat, A.jalanMaks) } }))));
+    // rute lokasi → kantor
+    const feats = [], line = (a, b, c) => feats.push({ type: 'Feature', properties: { c }, geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] } });
+    if (step >= 3 && sel && p.kantor) { line(sel.c, p.kantor, '#0e5a88'); if (p.adaP && p.pasangan) line(sel.c, p.pasangan, '#c48a00'); }
     if (step === 4 && p.ping && p.kantor) { const s = stIdx[PINGGIRAN.find((x) => x.id === p.ping)?.stasiun]; if (s) line(s, p.kantor, '#8b95a5'); }
-    m.getSource('route')?.setData({ type: 'FeatureCollection', features: feats });
-    const ring = step === 4 && sel ? [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [Array.from({ length: 65 }, (_, i) => { const a = (i / 64) * 2 * Math.PI; return [sel.c.lon + (Math.cos(a) / 110.57) / Math.cos((sel.c.lat * Math.PI) / 180), sel.c.lat + Math.sin(a) / 110.57]; })] } }] : [];
-    m.getSource('ring')?.setData({ type: 'FeatureCollection', features: ring });
-    m.getSource('fac')?.setData(fc(fas.filter((f) => lay[FAS[f.k].g]).map((f) => pt(f.lon, f.lat, { k: f.k, n: f.n, pr: f.pr }))));
-  }, [D, p, step, areas, gedung, tick, lay.gedung, lay.lahan, lay.sekolah, lay.kesehatan, fas, picking]);
+    m.getSource('route')?.setData(fc(feats));
+    m.getSource('fac')?.setData(fc(fas.filter((x) => lay[FAS[x.k].g]).map((x) => pt(x.lon, x.lat, { k: x.k, n: x.n, pr: x.pr }))));
+  }, [D, p, step, lokAll, tick, lay.gedung, lay.lahan, lay.sekolah, lay.kesehatan, lay.radius, fas, picking]);
 
   useEffect(() => {
     const m = map.current; if (!m || !ready.current) return;
@@ -406,8 +400,8 @@ export default function App() {
     if (lay.KRL) on.push(['!', ['in', ['get', 'm'], ['literal', ['MRT', 'LRT']]]]);
     const flt = on.length ? ['any', ...on] : ['==', ['get', 'm'], '-'];
     for (const id of ['st', 'st-lab']) if (m.getLayer(id)) m.setFilter(id, flt);
-    if (lay.halte) loadLazy('halte.json').then((h) => m.getSource('halte')?.setData({ type: 'FeatureCollection', features: h.map((x) => ({ type: 'Feature', properties: { n: x[2], h: 1 }, geometry: { type: 'Point', coordinates: [x[0], x[1]] } })) }));
-    else m.getSource('halte')?.setData({ type: 'FeatureCollection', features: [] });
+    if (lay.halte) loadLazy('halte.json').then((h) => m.getSource('halte')?.setData(fc(h.map((x) => pt(x[0], x[1], { n: x[2], h: 1 })))));
+    else m.getSource('halte')?.setData(fc([]));
   }, [lay, tick]);
 
   // kamera
@@ -421,29 +415,28 @@ export default function App() {
   };
   useEffect(() => {
     const m = map.current; if (!m || !ready.current || picking) return;
-    const tm = setTimeout(() => { m.resize(); const pad = padding();
-    if (step === 4 && sel && mode === 'explore') { const dx = 1 / 110.57 / Math.cos((sel.c.lat * Math.PI) / 180), dy = 1 / 110.57; m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.fitBounds([[sel.c.lon - dx, sel.c.lat - dy], [sel.c.lon + dx, sel.c.lat + dy]], { padding: pad, duration: 800 }); return; }
-    if (step === 4 && sel) { m.flyTo({ center: [sel.c.lon, sel.c.lat], zoom: 14.2, padding: pad, duration: 900 }); return; }
-    if (mode === 'explore' && ar) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.fitBounds([[ar.a.bb[0], ar.a.bb[1]], [ar.a.bb[2], ar.a.bb[3]]], { padding: pad, duration: 800 }); return; }
-    const pts = [];
-    if (step >= 3 && ar) { pts.push([ar.a.bb[0], ar.a.bb[1]], [ar.a.bb[2], ar.a.bb[3]]); }
-    else if (step === 3) cocok.slice(0, 6).forEach((r) => pts.push(r.a.anc));
-    if (p.kantor) pts.push([p.kantor.lon, p.kantor.lat]); if (p.adaP && p.pasangan) pts.push([p.pasangan.lon, p.pasangan.lat]);
-    if (!pts.length) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.fitBounds([[106.69, -6.37], [106.98, -6.09]], { padding: pad, duration: 0 }); }
-    else if (pts.length === 1) m.flyTo({ center: pts[0], zoom: 13, padding: pad, duration: 800 });
-    else if (pts.length > 1) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); const b = pts.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(pts[0], pts[0])); m.fitBounds(b, { padding: pad, maxZoom: 14, duration: 800 }); }
+    const tm = setTimeout(() => { m.resize(); const pad = padding(); const zero = () => m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      if (step >= 3 && sel) {
+        if (mode === 'explore') { const dx = 1 / 110.57 / Math.cos((sel.c.lat * Math.PI) / 180), dy = 1 / 110.57; zero(); m.fitBounds([[sel.c.lon - dx, sel.c.lat - dy], [sel.c.lon + dx, sel.c.lat + dy]], { padding: pad, duration: 800 }); return; }
+        m.flyTo({ center: [sel.c.lon, sel.c.lat], zoom: step === 3 ? 14 : 14.4, padding: pad, duration: 900 }); return;
+      }
+      const pts = [];
+      if (step === 3) lok.slice(0, 8).forEach((r) => pts.push([r.c.lon, r.c.lat]));
+      if (p.kantor) pts.push([p.kantor.lon, p.kantor.lat]); if (p.adaP && p.pasangan) pts.push([p.pasangan.lon, p.pasangan.lat]);
+      if (!pts.length) { zero(); m.fitBounds([[106.69, -6.37], [106.98, -6.09]], { padding: pad, duration: 0 }); }
+      else if (pts.length === 1) m.flyTo({ center: pts[0], zoom: 13, padding: pad, duration: 800 });
+      else { zero(); const b = pts.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(pts[0], pts[0])); m.fitBounds(b, { padding: pad, maxZoom: 14, duration: 800 }); }
     }, 80);
     return () => clearTimeout(tm);
-  }, [step, p.area, p.pick, p.kantor, p.pasangan, p.adaP, tick, p.maxMenit, mode, picking]);
+  }, [step, p.pick, p.kantor, p.pasangan, p.adaP, tick, p.maxMenit, p.jenis, mode, picking]);
 
-  /* ---------- nav & lembar bawah ---------- */
+  /* ---------- navigasi ---------- */
   const go = useCallback((n, sb = 0) => { setStep(n); setSub(sb); setSec4(null); setView4('ringkas'); setMaxStep((m) => Math.max(m, n)); setPicking(null); bodyEl.current?.scrollTo(0, 0); }, []);
-  const canNext = step === 2 ? !!p.kantor && (!p.adaP || !!p.pasangan) : true;
   useEffect(() => { bodyEl.current?.scrollTo(0, 0); }, [sub]);
-  // langkah 3: area terbaik langsung terpilih agar peta & contoh gedung langsung tampil
-  useEffect(() => { if (step === 3 && !p.area && cocok[0]) up({ area: cocok[0].a.id, pick: null }); }, [step, cocok[0]?.a.id]);
+  // langkah 3: lokasi terdekat langsung terpilih agar peta menampilkannya
+  useEffect(() => { if (step === 3 && lok[0] && !lok.some((r) => r.c.id === p.pick)) up({ pick: lok[0].c.id }); }, [step, lok[0]?.c.id, p.maxMenit, p.jenis]);
 
-  /* ---------- pemilih lokasi (pin tetap di tengah) ---------- */
+  /* ---------- pemilih lokasi kantor (pin tetap di tengah) ---------- */
   const pickCenter = () => { const m = map.current, c = m.getContainer(), o = pinOff(); return m.unproject([c.clientWidth / 2 + o[0], c.clientHeight / 2 + o[1]]); };
   onPickMove.current = () => {
     if (!map.current) return;
@@ -478,18 +471,17 @@ export default function App() {
   const flyPick = (v) => { skipRev.current = { n: v.n, a: v.a }; map.current?.easeTo({ center: [v.lon, v.lat], zoom: 16, offset: pinOff(), duration: 700 }); };
   const confirmPick = () => {
     if (!pk || pk.busy) return; const who = picking;
-    up({ [who]: { n: pk.n, a: pk.a || '', lon: pk.lon, lat: pk.lat }, ...(who === 'kantor' ? { area: null, pick: null } : { adaP: true }) });
+    up({ [who]: { n: pk.n, a: pk.a || '', lon: pk.lon, lat: pk.lat }, ...(who === 'kantor' ? { pick: null } : { adaP: true }) });
     if (isMob && step === 2) { if (who === 'kantor' && p.adaP) startPick('pasangan', { lon: pk.lon, lat: pk.lat }); else go(3); return; }
     setPicking(null);
   };
-  // pin pemilih ikut tinggi kartu bawah; peta digeser agar titik di bawah pin tidak berubah
   useEffect(() => {
     if (!picking) return;
     const upd = () => { const y = pinOff()[1], d = y - pyRef.current; if (!d) return; pyRef.current = y; setPy(y); const m = map.current; if (m && ready.current) { skipRev.current = pkRef.current?.n ? { n: pkRef.current.n, a: pkRef.current.a } : null; m.panBy([0, -d], { duration: 0 }); } };
     upd(); const pc = document.querySelector('.pcard'); const ro = new ResizeObserver(upd); if (pc) ro.observe(pc); addEventListener('resize', upd);
     return () => { ro.disconnect(); removeEventListener('resize', upd); };
   }, [picking, isMob]);
-  /* ---------- tombol back perangkat mengikuti langkah aplikasi ---------- */
+  /* ---------- tombol back perangkat ---------- */
   const backRef = useRef();
   backRef.current = () => {
     const dr = document.querySelector('.drawer.open .dhead button'); if (dr) { dr.click(); return true; }
@@ -500,6 +492,7 @@ export default function App() {
     if (step === 2) { go(1, 2); return true; }
     if (step === 3) { if (isMob && view3 === 'daftar') setView3('peta'); else go(2); return true; }
     if (step === 4) { if (isMob && view4 === 'peta') setView4('ringkas'); else go(3); return true; }
+    if (step === 5) { go(4); return true; }
     return false;
   };
   useEffect(() => {
@@ -509,7 +502,6 @@ export default function App() {
     addEventListener('popstate', on);
     return () => removeEventListener('popstate', on);
   }, []);
-  // HP: langkah 2 = peta pemilih kantor
   useEffect(() => { if (isMob && step === 2 && !picking) startPick('kantor'); }, [isMob, step, picking]);
   const gps = () => {
     if (!navigator.geolocation) { setPk((x) => ({ ...(x || {}), err: 'Perangkat tidak mendukung lokasi.' })); return; }
@@ -517,22 +509,22 @@ export default function App() {
       () => setPk((x) => ({ ...(x || {}), err: 'Lokasi perangkat tidak tersedia atau izin ditolak.' })), { enableHighAccuracy: true, timeout: 8000 });
   };
 
-  /* ---------- kartu area geser (HP, langkah 3) ---------- */
+  /* ---------- kartu lokasi geser (HP, langkah 3) ---------- */
   const onTrack = () => {
     clearTimeout(trackT.current);
     trackT.current = setTimeout(() => {
       const el = trackEl.current; if (!el) return;
       const mid = el.scrollLeft + el.clientWidth / 2; let best = null, bd = 1e9;
       for (const c of el.children) { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = c; } }
-      const id = best?.dataset.id; if (id && id !== areaRef.current) setP((x) => ({ ...x, area: id, pick: null }));
+      const id = best?.dataset.id; if (id && id !== pickIdRef.current) setP((x) => ({ ...x, pick: id }));
     }, 140);
   };
   useEffect(() => {
-    if (mode !== 'map' || !p.area) return;
-    const t = trackEl.current, el = t?.querySelector(`[data-id="${p.area}"]`); if (!el) return;
+    if (mode !== 'map' || !p.pick) return;
+    const t = trackEl.current, el = t?.querySelector(`[data-id="${p.pick}"]`); if (!el) return;
     const target = el.offsetLeft - (t.clientWidth - el.offsetWidth) / 2;
     if (Math.abs(t.scrollLeft - target) > 8) t.scrollTo({ left: target, behavior: 'smooth' });
-  }, [p.area, mode]);
+  }, [p.pick, mode]);
 
   /* ---------- kirim ke Sheet ---------- */
   const flush = useCallback(async () => {
@@ -545,348 +537,330 @@ export default function App() {
   const now = D ? sekarang(A, p) : null;
   const record = (extra) => ({
     id_klien: sesi, waktu: new Date().toISOString(), status: p.status, anak: p.anak.join(' + ') || '0', penghasilan_jt: p.inc,
-    hunian_sekarang: p.hunian, biaya_sekarang_jt: p.sewa, sewa_rumah_lama_jt: p.hunian === 'kpr' ? (p.disewakan === 'ya' ? p.sewaLama : 0) : '', tempuh_mnt: p.tempuh, moda: p.moda,
-    kantor: p.kantor?.n, kantor_pasangan: p.adaP ? p.pasangan?.n : '', maks_menit: p.maxMenit, area_teratas: cocok[0]?.a.nama || areas[0]?.a.nama || '',
-    area_dipilih: ar?.a.nama || '', gedung_dilihat: sel?.c.nama || '', tipe, skema_rekomendasi: rek?.k || '-', skema_memenuhi: sk.filter((s) => s.ok).map((s) => s.k).join(',') || '-',
-    biaya_hunikita: rek ? Math.round(biayaHunikita(p, rek).total) : '', persen_penghasilan: rek ? Math.round((biayaHunikita(p, rek).total / (p.inc * 1e6)) * 100) : '',
-    menit_hunikita: trip ? Math.round(trip.menit) : '', ...extra,
+    punya_rumah: kl.punya ? 'ya' : 'belum', bpjs_tk: p.bpjs, ktp_dki: p.ktpDki, hunian_sekarang: p.hunian, biaya_sekarang_jt: p.hunian === 'milik' ? '' : p.sewa, tempuh_mnt: p.tempuh, moda: p.moda,
+    kantor: p.kantor?.n, kantor_pasangan: p.adaP ? p.pasangan?.n : '', maks_menit: p.maxMenit, lokasi_cocok: lok.length,
+    lokasi_dipilih: sel ? nm(sel) : '', lokasi_nama: sel?.c.nama || '', jenis_lokasi: sel ? (isLahan(sel.c) ? 'lahan' : 'gedung') : '', stasiun: sel?.st[0] || '', jalan_kaki_mnt: sel?.jalanMnt || '', menit_hunikita: sel ? Math.round(sel.t) : '',
+    tier: kl.tier || '-', kpr: kpr.k, tipe, harga_unit_jt: Math.round(sim.harga / 1e6), uang_muka: kl.dpBantu ? 'Rp0 · ' + kl.dpBantu : Math.round(sim.dp / 1e6) + ' jt', bunga: kpr.bunga, tenor_th: sim.tenor,
+    cicilan: Math.round(sim.cicilan), persen_penghasilan: Math.round(pct), ...extra,
   });
   const send = async (rec) => { store.set('hk-antrian', [...(store.get('hk-antrian') || []), rec]); return flush(); };
-  const emailOk = !f.email.trim() || EMAIL.test(f.email.trim());
-  const kontak = () => (f.email.trim() && emailOk ? { email: f.email.trim() } : {});
-  const ajukan = async () => {
+  const emailOk = !reg.email.trim() || EMAIL.test(reg.email.trim());
+  const ketOk = reg.k1 && reg.k2 && reg.k3, perOk = reg.perusahaan.trim().length >= 2;
+  const daftar = async () => {
+    if (!kl.ok) { setAju({ ...aju, s: 'err', msg: 'Profil Anda belum memenuhi syarat program.' }); return; }
+    if (!ketOk || !perOk) { setAju({ ...aju, s: 'err', msg: !ketOk ? 'Setujui ketiga ketentuan keterjangkauan dulu.' : 'Isi nama perusahaan tempat Anda bekerja.' }); return; }
     if (!emailOk) { setAju({ ...aju, s: 'err', msg: 'Format email belum benar.' }); return; }
     const ref = aju.ref || 'HK-' + sesi.slice(0, 6).toUpperCase();
     setAju({ s: 'busy', ref, msg: '' });
-    const left = await send(record({ ref, diajukan: 'ya', ...kontak() }));
+    const left = await send(record({ ref, diajukan: 'ya', ketentuan_setuju: 'ya', perusahaan: reg.perusahaan.trim(), ...(reg.email.trim() ? { email: reg.email.trim() } : {}) }));
     setAju({ s: 'ok', ref, msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : '' });
+    setFbOpen(true);
   };
   const kirimMasukan = async () => {
-    const kurang = [!f.minat && 'no. 1', !f.pasokan && 'no. 2', !f.prioritas && 'no. 3', !f.maks && 'no. 4', !f.khawatir.length && 'no. 5', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya', !f.skema && 'no. 6'].filter(Boolean);
+    const kurang = [!f.minat && 'no. 1', !f.pasokan && 'no. 2', !f.paham && 'no. 3', !f.prioritas && 'no. 4', !f.maks && 'no. 5', !f.pesan && 'no. 6', !f.khawatir.length && 'no. 7', f.khawatir.includes('Lainnya') && !f.khLain.trim() && 'isi kekhawatiran lainnya'].filter(Boolean);
     if (kurang.length) { setFb({ s: 'err', msg: 'Lengkapi dulu: ' + kurang.join(', ') + '.' }); return; }
-    if (!emailOk) { setFb({ s: 'err', msg: 'Format email belum benar.' }); return; }
     const kh = f.khawatir.map((k) => (k === 'Lainnya' && f.khLain.trim() ? 'Lainnya: ' + f.khLain.trim() : k)).join('; ');
     setFb({ s: 'busy', msg: '' });
-    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, skema_pilihan: f.skema || '-', biaya_maks_jt: f.maks, prioritas: f.prioritas, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...kontak(), ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
+    const left = await send(record({ inisial: f.nama, minat: f.minat, pilihan_pasokan: f.pasokan, paham_cicilan: f.paham, prioritas: f.prioritas, biaya_maks_jt: f.maks, pra_pesan: f.pesan, kekhawatiran: kh, komentar: f.kom, website: f.hp, ...(aju.ref ? { ref: aju.ref, diajukan: 'ya' } : {}) }));
     setFb({ s: 'ok', msg: left ? 'Tersimpan di perangkat; akan terkirim otomatis saat koneksi tersedia.' : 'Terima kasih, masukan Anda tersimpan.' });
   };
-  const jawab = [f.minat, f.pasokan, f.prioritas, f.maks, f.khawatir.length && (!f.khawatir.includes('Lainnya') || f.khLain.trim()), f.skema].filter(Boolean).length;
-  const reset = () => { setAjuOpen(false); setView3('peta'); setP({ ...P0 }); setF(F0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
+  const jawab = [f.minat, f.pasokan, f.paham, f.prioritas, f.maks, f.pesan, f.khawatir.length && (!f.khawatir.includes('Lainnya') || f.khLain.trim())].filter(Boolean).length;
+  const reset = () => { setFbOpen(false); setView3('peta'); setP({ ...P0 }); setF(F0); setReg(R0); setAju({ s: '', ref: '', msg: '' }); setFb({ s: '', msg: '' }); setSesi(uid()); setMaxStep(1); go(1); };
 
   if (!D) return <div className="stage"><div style={{ padding: 30 }} className="mut">Memuat peta dan data…</div></div>;
 
-  /* ---------- panel ---------- */
-  const inc = p.inc * 1e6;
-  const mbr = mbrOf(A, p);
-
-  const info3 = <>
-        <p>Kecamatan di DKI diurutkan menurut <b>skor kecocokan</b> dengan kantor dan keluarga Anda. Geser <b>waktu tempuh maksimal</b> untuk menyaring, lalu ketuk area (di daftar atau di peta) untuk melihat detail.</p>
-        <ul><li><b>Skor</b> (0–100): waktu tempuh ke kantor 50% (penuh bila ≤15 mnt, nol bila ≥75 mnt), stasiun di area 15%, sekolah/PAUD/puskesmas sesuai anak 15%, rumah sakit & puskesmas 10%, potensi unit 10%.</li>
-          <li><b>Waktu tempuh</b> = jarak garis lurus × {A.detour} ÷ kecepatan rata-rata moda, dari stasiun terbaik di area atau titik tengah area. Estimasi, bukan rute sebenarnya.</li>
-          <li><b>Potensi unit</b> dihitung dari gedung kurang termanfaatkan dan lahan kosong yang terpetakan (ilustratif), dan hanya menambah sedikit pada skor; waktu tempuh tetap penentu utama.</li>
-          <li><b>Contoh gedung</b> (kotak) dan <b>lahan kosong</b> (belah ketupat hijau) hanya opsi untuk membayangkan wujud hunian; tidak berarti gedung itu kosong atau lahan itu pasti tersedia.</li></ul>
-  </>;
-  const infoKantor = <>
-        <ul><li>Geser peta sampai pin tepat di kantor, atau ketik nama gedung, kawasan, atau jalan lalu pilih dari daftar.</li>
-          <li>Bila pasangan juga bekerja (dicentang di profil), lokasi kantor pasangan dipilih setelahnya: area dinilai dari dua kantor sekaligus.</li>
-          <li>Cakupan prototipe: kantor di Jakarta Selatan; hunian dicari di seluruh DKI Jakarta.</li></ul>
-  </>;
+  /* ---------- teks bantuan ---------- */
+  const tierTag = kl.tier === 1 ? 'Tier 1 · KPR FLPP rusun' : kl.tier === 2 ? 'Tier 2 · KPR MLT/komersial' : 'Belum memenuhi syarat';
   const infoProfil = <>
-        <p>HUNIKITA mencarikan <b>hunian program pemerintah dekat kantor Anda</b>, lalu menyusun rencana biaya dan cara mengaksesnya. Profil dipakai untuk menentukan <b>skema yang Anda penuhi</b>, tipe unit, dan fasilitas yang dinilai di sekitar hunian.</p>
-        <ul><li><b>Pasangan juga bekerja</b> (bila menikah): kantor pasangan ikut dipilih, area dinilai dari dua kantor.</li>
-          <li><b>Anak</b>: dipakai menilai PAUD/TK, sekolah, dan puskesmas di area hunian.</li>
-          <li><b>Penghasilan</b>: penghasilan rumah tangga per bulan. Batas MBR Jabodetabek Rp {A.mbrLajang} jt (lajang) / Rp {A.mbrNikah} jt (menikah) — berhak skema milik bersubsidi (FLPP). Di atas itu sampai Rp {A.batasProgram} jt = <i>missing middle</i>: skema sewa dan sewa-beli.</li>
-          <li><b>Tempat tinggal sekarang</b>: pemilik rumah/KPR tidak berhak skema milik bersubsidi, tetapi tetap bisa <b>sewa terjangkau dekat kantor</b>; cicilan rumah lama ikut dihitung (dikurangi sewanya bila disewakan).</li>
-          <li><b>Transum</b> = transportasi umum: KRL, MRT, LRT, atau bus TransJakarta.</li>
-          <li><b>Waktu tempuh</b> sekali jalan, dipakai membandingkan kondisi sekarang dengan HUNIKITA.</li>
-          <li>Data profil hanya disimpan di perangkat ini sampai Anda mengajukan minat.</li></ul>
+    <p>HUNIKITA mencocokkan pekerja Jakarta Selatan dengan <b>rumah susun di lahan & gedung negara dekat stasiun</b>, lalu menyusun simulasi cicilan dan pra-pemesanan.</p>
+    <ul><li><b>Tier 1</b>: penghasilan ≤ batas MBR (Rp {A.mbrLajang} jt lajang / Rp {A.mbrNikah} jt menikah) → KPR FLPP rusun bunga {A.bungaFlpp}% tetap, tenor s.d. {A.tenorFlpp} tahun.</li>
+      <li><b>Tier 2</b>: di atas batas MBR s.d. Rp {A.batasProgram} jt → KPR MLT BPJS Ketenagakerjaan atau KPR komersial, tanpa dana APBN; manfaatnya dari harga unit tanpa tanah.</li>
+      <li><b>Rumah pertama</b>: yang sudah memiliki rumah tidak termasuk sasaran.</li>
+      <li><b>Uang muka Rp0</b>: dibantu pinjaman uang muka PUMP BPJS Ketenagakerjaan (peserta) atau FPPR Pemprov DKI (pemegang KTP DKI).</li>
+      <li><b>Kondisi sekarang</b> dipakai membandingkan biaya dan waktu tempuh. Data profil hanya disimpan di perangkat ini sampai Anda mendaftar minat.</li></ul>
   </>;
-  const info4 = <>
-        <p>Rencana yang paling sesuai dengan profil Anda. Ubah <b>tipe unit</b> atau pilih <b>skema</b> lain untuk melihat perbedaannya.</p>
-        <ul><li><b>Skema A · Sewa terjangkau</b>: sewa jangka panjang di bawah harga pasar; terbuka juga bagi pemilik rumah yang jauh dari kantor.</li>
-          <li><b>Skema B · Sewa-beli</b>: sewa yang menjadi cicilan kepemilikan; untuk <i>missing middle</i> yang belum punya rumah.</li>
-          <li><b>Skema C · Milik bersubsidi (FLPP)</b>: KPR bunga {A.bungaC}% {A.tenorC} tahun; untuk MBR yang belum punya rumah.</li>
-          <li><b>Tipe unit</b>: 21 m² studio · 36 m² dua kamar · 45 m² tiga kamar. Harga mengikuti batas harga rusun subsidi per kota; IPL ±Rp {(A.ipl / 1000).toLocaleString('id-ID')} rb/m².</li>
-          <li><b>Pembanding pinggiran</b>: rumah tapak subsidi {rp(A.hargaTapak)}, KPR {A.bungaC}% {A.tenorC} tahun, naik KRL; {A.hariKerja} hari kerja pulang-pergi.</li>
-          <li>Di peta: lingkaran putus-putus = 1 km dari gedung contoh; ikon cokelat = sekolah, merah = rumah sakit/puskesmas/klinik.</li>
-          <li>Alur layanan dan dokumen bersifat ilustratif. Semua angka estimasi.</li></ul>
-  </>;
+  const infoKantor = <ul><li>Geser peta sampai pin tepat di kantor, atau ketik nama gedung, kawasan, atau jalan lalu pilih dari daftar.</li>
+    <li>Bila pasangan juga bekerja (dicentang di profil), lokasi kantor pasangan dipilih setelahnya.</li>
+    <li>Cakupan prototipe: kantor di Jakarta Selatan; lokasi hunian dicari di seluruh DKI Jakarta.</li></ul>;
+  const info3 = <ul>
+    <li><b>Lokasi HUNIKITA</b> = gedung kurang termanfaatkan atau lahan kosong/negara yang berjarak ≤ {A.jalanMaks} m (±{Math.round(A.jalanMaks / A.vJalan)} menit jalan kaki) dari stasiun KRL, MRT, atau LRT. Lingkaran putus-putus = radius {A.jalanMaks} m dari stasiun.</li>
+    <li>Diurutkan menurut <b>waktu tempuh ke kantor dengan transportasi umum</b>; atur batasnya (bawaan {A.menitMaks} menit).</li>
+    <li>Waktu = jalan kaki ke stasiun + jarak garis lurus × {A.detour} ÷ {A.vTransit} km/jam + {A.aksesTransit} menit tunggu & jalan di sisi kantor. Estimasi, bukan rute sebenarnya.</li>
+    <li>Kotak = gedung alih fungsi, belah ketupat hijau = bangunan baru di lahan. Semua lokasi <b>ilustratif</b>: tidak berarti gedung itu kosong atau lahan itu pasti tersedia.</li></ul>;
+  const info4 = <ul>
+    <li>Harga unit = luas × batas harga rusun subsidi per m² di kotanya (Kepmen PKP 23/KPTS/M/2026). Lahan tetap milik negara, jadi harga hanya menanggung bangunan.</li>
+    <li><b>KPR FLPP rusun</b>: bunga {A.bungaFlpp}% tetap sampai lunas, tenor s.d. {A.tenorFlpp} tahun (Komite Tapera, Juni 2026).</li>
+    <li><b>KPR MLT</b>: untuk peserta BPJS TK; bunga mengikuti BI-Rate (asumsi ±{A.bungaMlt}%), tenor s.d. {A.tenorMlt} tahun. <b>KPR komersial</b>: {A.bungaFix}% tetap {A.thFix} tahun, lalu mengambang ±{A.bungaFloat}%.</li>
+    <li>Uang muka Rp0 bila dibantu PUMP/FPPR. Bantuan itu pinjaman terpisah dan belum dihitung di cicilan.</li>
+    <li>Batas aman cicilan {A.rasio}% penghasilan. IPL ±Rp {(A.ipl / 1000).toLocaleString('id-ID')} rb/m² per bulan dihitung terpisah. Semua angka simulasi.</li></ul>;
+
   const Steps = (<>
     <div className="steps">
-      <span className="fill" style={{ width: `calc(${((step - 1) / 3) * 100}% - ${((step - 1) / 3) * 24}px)` }} />
-      {NAMES.map((n, i) => <button key={n} className={i + 1 === step ? 'cur' : i + 1 < step ? 'done' : ''} disabled={i + 1 > maxStep || (i + 1 >= 2 && !profilOk) || (i + 1 >= 3 && !p.kantor) || (i + 1 === 4 && !p.area)} onClick={() => go(i + 1)}><b>{i + 1}</b>{n}</button>)}
+      <span className="fill" style={{ width: `calc(${((dispOf(step) - 1) / 3) * 100}% - ${((dispOf(step) - 1) / 3) * 24}px)` }} />
+      {NAMES.map((n, i) => { const d = i + 1, s = d === 1 ? 1 : d + 1; return <button key={n} className={d === dispOf(step) ? 'cur' : d < dispOf(step) ? 'done' : ''} disabled={s > maxStep || (d >= 2 && (!profilOk || !p.kantor)) || (d >= 3 && !sel)} onClick={() => go(s)}><b>{d}</b>{n}</button>; })}
     </div>
-    <div className="stepline"><div className="row between"><span>Langkah {step} dari 4 · <b>{NAMES[step - 1]}</b></span>{step === 3 && isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}{isMob && (step === 1 || step === 4) && <Info title={'Langkah ' + step + ' · ' + NAMES[step - 1]}>{step === 1 ? infoProfil : info4}</Info>}</div><i><span style={{ width: `${(step / 4) * 100}%` }} /></i></div>
+    <div className="stepline"><div className="row between"><span>Langkah {dispOf(step)} dari 4 · <b>{NAMES[dispOf(step) - 1]}</b></span>{step === 3 && isMob && <button className="btn ghost sm" onClick={() => setView3('peta')}>Lihat di peta</button>}{isMob && (step === 1 || step >= 4) && <Info title={'Langkah ' + dispOf(step) + ' · ' + NAMES[dispOf(step) - 1]}>{step === 1 ? infoProfil : info4}</Info>}</div><i><span style={{ width: `${(dispOf(step) / 4) * 100}%` }} /></i></div>
   </>);
-  let body, foot, popup = null, popup2 = null, ajuBtn = null;
+  const lokCard = (r, i) => {
+    const on = r.c.id === p.pick;
+    return (
+      <div key={r.c.id} className={'area lokc' + (on ? ' open' : '')}>
+        <button className="ahead" onClick={() => up({ pick: r.c.id })} aria-pressed={on}>
+          <span className={'n' + (isLahan(r.c) ? ' lh' : '')}>{i + 1}</span>
+          <span><b>{nm(r)}</b>
+            <p className="mut">{jenisLok(r.c)}</p>
+            <p>Tipe 36 · harga maks. {rp(36 * (r.c.kota === 'Pusat' ? A.hargaM2Pusat : r.c.kota === 'Timur' || r.c.kota === 'Utara' ? A.hargaM2TimUta : A.hargaM2))}</p>
+            <span className="badges"><span className="bdg g">{r.jalanMnt} mnt jalan kaki</span><span className="bdg">St. {stBase(r.st[0])}</span></span></span>
+          <span className="sc">±{Math.round(r.t)}<small>mnt ke kantor</small></span>
+        </button>
+        {on && <div className="abody">
+          <p className="note">{r.c.nama} · Kec. {r.c.kec}, Jakarta {r.c.kota}{r.tr[1] ? ` · pasangan ±${Math.round(r.tr[1].menit)} mnt` : ''}{r.c.perkiraan ? ' · titik perkiraan' : ''}</p>
+          <div className="facts"><div><b>{r.c.sk[0] + r.c.sk[1]}</b>PAUD/TK & SD ≤1 km</div><div><b>{r.c.sk[2] + r.c.sk[3]}</b>SMP & SMA ≤1 km</div><div><b>{r.c.fk[0]}</b>rumah sakit ≤2 km</div><div><b>{r.c.fk[1]}</b>puskesmas ≤2 km</div></div>
+          <button className="btn wide" onClick={() => go(4)}>Simulasi cicilan di lokasi ini →</button>
+        </div>}
+      </div>
+    );
+  };
+  let body, foot, popup = null, popup2 = null;
   if (step === 1) {
     const s1 = [<>
       <div className="kv"><span className="lab">Status</span><div className="seg sm">{['lajang', 'menikah'].map((v) => <button key={v} aria-pressed={p.status === v} onClick={() => up({ status: v, tipe: null, ...(v === 'lajang' ? { adaP: false } : {}) })}>{v === 'lajang' ? 'Lajang' : 'Menikah'}</button>)}</div></div>
-      {p.status === 'menikah' && <label className="check"><input type="checkbox" checked={p.adaP} onChange={(e) => up({ adaP: e.target.checked })} /> Pasangan juga bekerja</label>}
+      <div className="f"><div className="row between"><label className="lab" htmlFor="inc">{p.status === 'menikah' ? 'Penghasilan gabungan' : 'Penghasilan'} per bulan</label><span className="val">Rp {p.inc.toLocaleString('id-ID')} jt</span></div>
+        <input id="inc" type="range" min="6" max="25" step="0.5" value={p.inc} onChange={(e) => up({ inc: +e.target.value, kpr: null })} /></div>
+      <div className="kv"><span className="lab">Sudah punya rumah?</span><div className="seg sm">{[['belum', 'Belum'], ['ya', 'Sudah']].map(([v, l]) => <button key={v} aria-pressed={(kl.punya ? 'ya' : 'belum') === v} onClick={() => up({ punya: v, ...(v === 'belum' && p.hunian === 'milik' ? { hunian: 'sewa', sewa: '' } : {}) })}>{l}</button>)}</div></div>
+      <div className="kv"><span className="lab">Peserta BPJS Ketenagakerjaan ≥1 tahun?</span><div className="seg sm">{YT.map(([v, l]) => <button key={v} aria-pressed={p.bpjs === v} onClick={() => up({ bpjs: v, kpr: null })}>{l}</button>)}</div></div>
+      <div className="kv"><span className="lab">KTP DKI Jakarta?</span><div className="seg sm">{YT.map(([v, l]) => <button key={v} aria-pressed={p.ktpDki === v} onClick={() => up({ ktpDki: v })}>{l}</button>)}</div></div>
+      <div className={'plan elig' + (kl.ok ? '' : ' no')}>
+        <span className={'tag ' + (kl.tier === 1 ? 'ok' : kl.tier === 2 ? 'mid' : 'no')}>{tierTag}</span>
+        <ul className="cek">{kl.syarat.map(([ok, t], i) => <li key={i} className={ok ? 'y' : 'n'}>{t}</li>)}<li className={kl.dpBantu ? 'y' : 'n'}>{kl.dpBantu ? `Uang muka Rp0 dibantu ${kl.dpBantu}` : 'Uang muka tidak dibantu (bukan peserta BPJS TK; FPPR hanya KTP DKI berpenghasilan ≤ Rp ' + A.fpprMaks.toLocaleString('id-ID') + ' jt)'}</li></ul>
+      </div>
+    </>, <>
+      <Seg label="Tinggal sekarang" items={HUNIAN} value={p.hunian} onPick={(v) => v !== p.hunian && up({ hunian: v, sewa: '', ...(v === 'milik' ? { punya: 'ya' } : {}) })} />
+      {p.hunian !== 'milik' ? <Uang id="sewa" req err={cek && kurangSewa} label={(p.hunian === 'keluarga' ? 'Kontribusi ke keluarga per bulan' : 'Sewa per bulan') + ' *'} hint={p.hunian === 'keluarga' ? 'Isi 0 bila tidak ada kontribusi.' : ''} value={p.sewa} onChange={(v) => up({ sewa: v })} />
+        : <p className="note">Pemilik rumah tidak termasuk sasaran HUNIKITA (rumah pertama). Simulasi tetap bisa dilihat sebagai gambaran.</p>}
+      <Num id="tmp" req err={cek && kurangTempuh} label="Waktu ke kantor sekarang (sekali jalan) *" value={p.tempuh} max={300} ph="contoh: 45" onChange={(v) => up({ tempuh: v })} unit="mnt" />
+      <Seg label="Moda ke kantor sekarang" items={MODA} value={p.moda} onPick={(v) => up({ moda: v })} />
+      {cek && !profilOk && <p className="errmsg">Lengkapi isian bertanda * dulu.</p>}
+    </>, <>
+      <p className="note intro">Opsional — dipakai menampilkan sekolah & fasilitas kesehatan di sekitar lokasi dan tipe unit yang disarankan.</p>
+      {p.status === 'menikah' && <label className="check"><input type="checkbox" checked={p.adaP} onChange={(e) => up({ adaP: e.target.checked })} /> Pasangan juga bekerja (pilih kantornya juga)</label>}
       <div className="kv"><span className="lab">Anak</span>
         <div className="row stepper"><button className="btn ghost sm" aria-label="Kurangi anak" onClick={() => up({ anak: p.anak.slice(0, -1), tipe: null })}>−</button><b>{p.anak.length}</b><button className="btn ghost sm" aria-label="Tambah anak" onClick={() => p.anak.length < 5 && up({ anak: [...p.anak, 'Balita'], tipe: null })}>+</button></div></div>
       {p.anak.length > 0 && <div className="anaks">{p.anak.map((j, i) => <label key={i} className="anak"><span>Anak ke-{i + 1}</span><select aria-label={'Usia anak ke-' + (i + 1)} value={j} onChange={(e) => up({ anak: p.anak.map((x, k) => (k === i ? e.target.value : x)) })}>{ANAK.map((x) => <option key={x.k} value={x.k}>{x.l}</option>)}</select></label>)}</div>}
-    </>, <>
-      <div className="f"><div className="row between"><label className="lab" htmlFor="inc">Penghasilan rumah tangga</label><span className="val">Rp {p.inc.toLocaleString('id-ID')} jt/bln <span className={'tag ' + (p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[0]}>{(p.inc <= mbr ? ['ok', 'MBR'] : p.inc <= A.batasProgram ? ['mid', 'Missing middle'] : ['no', 'Di atas sasaran'])[1]}</span></span></div>
-        <input id="inc" type="range" min="6" max="25" step="0.5" value={p.inc} onChange={(e) => up({ inc: +e.target.value })} /></div>
-      <div className="f"><span className="lab">Tinggal sekarang</span>
-        <div className="seg sm">{HUNIAN.map(([v, l]) => <button key={v} aria-pressed={p.hunian === v} onClick={() => v !== p.hunian && up({ hunian: v, sewa: '', skema: null })}>{l}</button>)}</div></div>
-      <Uang id="sewa" req err={cekUang && kurangUang.includes('sewa')} label={(p.hunian === 'kpr' ? 'Cicilan KPR per bulan' : p.hunian === 'keluarga' ? 'Kontribusi ke keluarga per bulan' : 'Sewa per bulan') + ' *'} hint={p.hunian === 'keluarga' ? 'Isi 0 bila tidak ada kontribusi.' : ''} value={p.sewa} onChange={(v) => up({ sewa: v })} />
-      {p.hunian === 'kpr' && <div className="f"><span className="lab">Rumah lama disewakan? *</span>
-        <div className={'seg sm' + (cekUang && kurangUang.includes('disewakan') ? ' bad' : '')}>{[['ya', 'Ya, disewakan'], ['tidak', 'Tidak']].map(([v, l]) => <button key={v} aria-pressed={p.disewakan === v} onClick={() => up({ disewakan: v, ...(v === 'tidak' ? { sewaLama: '' } : {}) })}>{l}</button>)}</div></div>}
-      {p.hunian === 'kpr' && p.disewakan === 'ya' && <Uang id="sl" req err={cekUang && kurangUang.includes('sewaLama')} label="Pendapatan sewa rumah lama per bulan *" value={p.sewaLama} onChange={(v) => up({ sewaLama: v })} />}
-      {cekUang && kurangUang.length > 0 && <p className="errmsg">Lengkapi isian bertanda * dulu.</p>}
-    </>, <>
-      <Num id="tmp" req err={cekUang && kurangTempuh} label="Waktu ke kantor (sekali jalan) *" value={p.tempuh} max={300} ph="contoh: 45" onChange={(v) => up({ tempuh: v })} unit="mnt" />
-      <div className="f"><span className="lab">Moda ke kantor</span><div className="seg sm">{MODA.map(([v, l]) => <button key={v} aria-pressed={p.moda === v} onClick={() => up({ moda: v })}>{l}</button>)}</div></div>
-      {cekUang && kurangTempuh && <p className="errmsg">Isi waktu ke kantor (lebih dari 0 menit).</p>}
     </>];
     body = <>
-      <Head noInfo={isMob} t={<>{SUB1[sub]} <small className="mut">{sub + 1}/3</small></>} info="Langkah 1 · Profil">{infoProfil}</Head>
-      {sub === 0 && <p className="note intro">Isi profil singkat dalam 3 bagian, lalu pilih lokasi kantor. Data hanya disimpan di perangkat ini.</p>}
+      <Head noInfo={isMob} t={<>{SUB1[sub]} <small className="mut">{sub + 1}/4</small></>} info="Langkah 1 · Cek kelayakan">{infoProfil}</Head>
+      {sub === 0 && <p className="note intro">Jawab beberapa pertanyaan singkat untuk melihat skema yang Anda penuhi, lalu pilih lokasi kantor.</p>}
       {s1[sub]}
     </>;
-    const lanjut = (fn) => () => { if ((sub === 1 && kurangUang.length) || (sub === 2 && kurangTempuh)) { setCekUang(true); return; } setCekUang(false); fn(); };
-    foot = <>{sub ? <button className="btn ghost" onClick={() => setSub(sub - 1)} aria-label="Kembali">←</button> : <span />}{sub < 2 ? <button className="btn" onClick={lanjut(() => setSub(sub + 1))}>Lanjut: {SUB1[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={lanjut(() => (kurangUang.length ? (setCekUang(true), setSub(1)) : go(2)))}>Lanjut: lokasi kantor →</button>}</>;
+    const lanjut = (fn) => () => { if (sub === 1 && !profilOk) { setCek(true); return; } setCek(false); fn(); };
+    foot = <>{sub ? <button className="btn ghost" onClick={() => setSub(sub - 1)} aria-label="Kembali">←</button> : <span />}{sub < 2 ? <button className="btn" onClick={lanjut(() => setSub(sub + 1))}>Lanjut: {SUB1[sub + 1].toLowerCase()} →</button> : <button className="btn" onClick={() => (profilOk ? go(2) : (setCek(true), setSub(1)))}>Lanjut: lokasi kantor →</button>}</>;
   } else if (step === 2) {
     body = <>
-      <Head t="Di mana Anda bekerja?" info="Langkah 2 · Kantor">{infoKantor}</Head>
-      <Search label="Kantor Anda" value={p.kantor} color="#0e5a88" letter="K" onPick={(v) => up({ kantor: v, area: null, pick: null })} onMapPick={() => startPick('kantor')} />
-      {!p.kantor && <div className="chips hs" aria-label="Pilihan cepat">{KANTOR_CEPAT.map((k) => <button key={k[0]} onClick={() => up({ kantor: { n: k[0], lon: k[1], lat: k[2] }, area: null, pick: null })}>{k[0]}</button>)}</div>}
+      <Head t={<>Di mana Anda bekerja? <small className="mut">4/4</small></>} info="Langkah 1 · Lokasi kantor">{infoKantor}</Head>
+      <Search label="Kantor Anda" value={p.kantor} color="#0e5a88" letter="K" onPick={(v) => up({ kantor: v, pick: null })} onMapPick={() => startPick('kantor')} />
+      {!p.kantor && <div className="chips hs" aria-label="Pilihan cepat">{KANTOR_CEPAT.map((k) => <button key={k[0]} onClick={() => up({ kantor: { n: k[0], lon: k[1], lat: k[2] }, pick: null })}>{k[0]}</button>)}</div>}
       {p.adaP && <Search label="Kantor pasangan" value={p.pasangan} color="#c48a00" letter="P" onPick={(v) => up({ pasangan: v })} onMapPick={() => startPick('pasangan')} />}
     </>;
-    foot = <><button className="btn ghost" onClick={() => go(1, 2)} aria-label="Kembali ke profil">←</button><button className="btn" disabled={!canNext} onClick={() => go(3)}>Cari area hunian →</button></>;
+    foot = <><button className="btn ghost" onClick={() => go(1, 2)} aria-label="Kembali ke profil">←</button><button className="btn" disabled={!p.kantor || (p.adaP && !p.pasangan)} onClick={() => go(3)}>Cari lokasi dekat stasiun →</button></>;
   } else if (step === 3) {
-    const areaCard = (r) => {
-      const open = r.a.id === p.area, a = r.a;
-      return (
-        <div key={a.id} className={'area' + (open ? ' open' : '')}>
-          <button className="ahead" onClick={() => up({ area: open ? null : a.id, pick: null })} aria-expanded={open}>
-            <span className="n">{rankOf.get(a.id)}</span>
-            <span><b>{a.nama}</b> <small className="mut">Jakarta {a.kota}</small>
-              <p>±{Math.round(r.tr[0].menit)} mnt ke kantor{r.tr[1] ? ` · ±${Math.round(r.tr[1].menit)} mnt pasangan` : ''}</p>
-              <p className="mut">{a.st.length ? `${a.st.length} stasiun` : `stasiun terdekat ${(a.stD / 1000).toFixed(1)} km`} · potensi ±{r.unit.toLocaleString('id-ID')} unit</p></span>
-            <span className="sc">{r.skor}<small>skor</small></span>
-          </button>
-          {open && <div className="abody">
-            <div className="facts">
-              <div><b>{a.st.length || '—'}</b>{a.st.length ? a.st.slice(0, 3).map((s) => s[0]).join(', ') + (a.st.length > 3 ? '…' : '') : 'tidak ada stasiun di area'}</div>
-              {p.anak.map((k, i) => { const j = anakIdx(k); return <div key={i}><b>{j < 0 ? a.fk[1] : a.sk[j]}</b>{j < 0 ? 'puskesmas (anak ' + (i + 1) + ', batita)' : JEN[j] + ' (anak ' + (i + 1) + ')'}</div>; })}
-              <div><b>{a.fk[0]}</b>rumah sakit</div><div><b>{a.fk[1]}</b>puskesmas</div>
-            </div>
-            {gedung.length > 0 && <details className="gd" open={!!p.pick}><summary>Contoh gedung & lahan di area ini <span className="mut">(opsional, {jumlahContoh})</span></summary>
-              {[...gedung.filter((g) => !isLahan(g.c)).slice(0, 5), ...gedung.filter((g) => isLahan(g.c)).slice(0, 3)].map((g) => <button key={g.c.id} className={'res' + (g.c.id === p.pick ? ' on' : '') + (isLahan(g.c) ? ' lhn' : '')} onClick={() => up({ pick: g.c.id === p.pick ? null : g.c.id })} aria-pressed={g.c.id === p.pick}>
-                <span><b>{g.c.nama}</b><p className="mut">{ketContoh(g.c)} · {g.c.st[0][0]} {g.c.st[0][2] < 50 ? '(di stasiun)' : g.c.st[0][2] + ' m'} · ±{g.c.unit.toLocaleString('id-ID')} unit</p></span>
-                <span className="sc">±{Math.round(g.tr[0].menit)}<small>mnt</small></span></button>)}
-            </details>}
-            <button className="btn wide" onClick={() => go(4)}>Lihat solusi di {a.nama} →</button>
-          </div>}
-        </div>
-      );
-    };
     body = <>
-      <Head t="Area hunian untuk Anda" info="Langkah 3 · Area">{info3}</Head>
-      <div className="f"><label className="lab" htmlFor="mx">Waktu tempuh maksimal: {p.maxMenit} menit{p.adaP ? ' (Anda & pasangan)' : ''}</label><input id="mx" type="range" min="15" max="90" step="5" value={p.maxMenit} onChange={(e) => up({ maxMenit: +e.target.value })} /></div>
-      <div className="row between"><p className="cnt"><b>{cocok.length} dari {areas.length} kecamatan</b> masuk batas waktu</p></div>
-      {cocok.length === 0 && <p className="note">Belum ada area dalam {p.maxMenit} menit. Naikkan batas waktu tempuh.</p>}
-      {cocok.slice(0, 10).map(areaCard)}
-      {ar && !cocok.slice(0, 10).includes(ar) && areaCard(ar)}
+      <Head t="Lokasi dekat stasiun" info="Langkah 2 · Lokasi dekat stasiun">{info3}</Head>
+      <div className="f"><label className="lab" htmlFor="mx">Maks. waktu ke kantor dengan transum: <b>{p.maxMenit} menit</b>{p.adaP ? ' (Anda & pasangan)' : ''}</label><input id="mx" type="range" min="15" max="60" step="5" value={p.maxMenit} onChange={(e) => up({ maxMenit: +e.target.value })} /></div>
+      <div className="seg sm jenis">{[['semua', 'Semua'], ['lahan', 'Bangunan baru'], ['gedung', 'Alih fungsi gedung']].map(([v, l]) => <button key={v} aria-pressed={p.jenis === v} onClick={() => up({ jenis: v })}>{l}</button>)}</div>
+      <p className="cnt"><b>{lok.length} lokasi</b> ≤{A.jalanMaks} m dari stasiun dan ≤{p.maxMenit} menit ke kantor</p>
+      {lok.length === 0 && <p className="note">Belum ada lokasi dalam {p.maxMenit} menit. Naikkan batas waktu tempuh.</p>}
+      {lok.slice(0, 12).map(lokCard)}
+      {sel && !lok.slice(0, 12).includes(sel) && lokCard(sel, lokAll.indexOf(sel))}
     </>;
-    foot = <><button className="btn ghost" onClick={() => go(2)} aria-label="Kembali">←</button>{ar ? <button className="btn" onClick={() => go(4)}>Lihat solusi →</button> : <button className="btn" disabled={!cocok[0]} onClick={() => { up({ area: cocok[0].a.id, pick: null }); go(4); }}>Pakai area terbaik →</button>}</>;
-  } else if (!ar) {
-    body = <p className="mut">Pilih area hunian dulu di langkah 3.</p>;
-    foot = <><button className="btn ghost" onClick={() => go(3)}>← Area</button><span /></>;
+    foot = <><button className="btn ghost" onClick={() => go(2)} aria-label="Kembali">←</button><button className="btn" disabled={!sel} onClick={() => go(4)}>Simulasi cicilan →</button></>;
+  } else if (!sel) {
+    body = <p className="mut">Pilih lokasi dulu di langkah 2.</p>;
+    foot = <><button className="btn ghost" onClick={() => go(3)}>← Lokasi</button><span /></>;
   } else {
-    const a = ar.a, hk = rek ? biayaHunikita(p, rek) : null, hkOng = trip.ongkos * 2 * A.hariKerja;
+    const c = sel.c, trip = sel.tr[0], hkOng = trip.ongkos * 2 * A.hariKerja;
     const pgOpt = PINGGIRAN.map((x) => ({ ...x, st: stIdx[x.stasiun] })).filter((x) => x.st).map((x) => ({ ...x, r: pinggiran(A, p, x.st) }));
     const pg = pgOpt.find((x) => x.id === p.ping) || [...pgOpt].sort((x, y) => x.r.menit - y.r.menit)[0];
     const col = [
-      { h: 'Sekarang', biaya: now.biaya, ong: now.ongkosBln, menit: now.menit, stat: p.hunian === 'kpr' ? 'Milik (KPR)' : p.hunian === 'keluarga' ? 'Keluarga' : 'Sewa', ok: '—' },
-      hk && { h: 'HUNIKITA', hk: true, biaya: hk.total, ong: hkOng, menit: trip.menit, stat: rek.milik ? 'Jadi milik' : 'Sewa', ok: 'Ya' },
+      { h: 'Sekarang', biaya: now.biaya, ong: now.ongkosBln, menit: now.menit, stat: p.hunian === 'milik' ? 'Rumah sendiri' : p.hunian === 'keluarga' ? 'Keluarga' : 'Sewa', ok: '—' },
+      { h: 'HUNIKITA', hk: true, biaya: sim.total, ong: hkOng, menit: trip.menit, stat: 'Milik (rusun)', ok: kl.ok ? 'Ya' : 'Tidak' },
       pg && { h: 'Subsidi pinggiran', biaya: pg.r.biaya, ong: pg.r.ongkosBln, menit: pg.r.menit, stat: 'Milik (tapak)', ok: pg.r.ok ? 'Ya' : 'Tidak' },
     ].filter(Boolean);
     const jam = (m) => ((m * 2 * A.hariKerja) / 60).toFixed(0);
-    const dJam = ((now.menit - trip.menit) * 2 * A.hariKerja) / 60, dTot = hk ? hk.total + hkOng - (now.biaya + now.ongkosBln) : 0;
-    const pct = hk ? (hk.total / inc) * 100 : 0;
-    const dok = ['KTP & Kartu Keluarga', 'NPWP', 'Slip gaji 3 bulan terakhir', 'Surat keterangan kerja dari kantor', ...(rek?.milik ? ['Surat pernyataan belum memiliki rumah', 'Rekening koran 3 bulan'] : []), ...(p.hunian === 'kpr' ? ['Bukti cicilan rumah lama (untuk prioritas jarak)'] : [])];
-    const x4plan = <>
-      {rek ? <div className="plan">
-        <div className="row between"><span className="tag red">Rekomendasi</span></div>
-        <h3>Skema {rek.k} · {rek.n}</h3>
-        <p>Tipe {tipe} di <b>Kec. {a.nama}</b>, Jakarta {a.kota}{sel ? <> · {isLahan(sel.c) ? 'lahan' : 'gedung'} contoh <b>{sel.c.nama}</b></> : null}</p>
-        <div className="kpi">
-          <div><b>{rp(hk.total)}</b>per bulan · {pct.toFixed(0)}% penghasilan</div>
-          <div><b>±{Math.round(trip.menit)} mnt</b>ke kantor{trip.from?.n ? ` dari St. ${trip.from.n}` : ''}{tripP ? ` · pasangan ±${Math.round(tripP.menit)}` : ''}</div>
-          <div><b style={{ color: dJam >= 0 ? 'var(--green)' : 'var(--red)' }}>{dJam >= 0 ? 'Hemat' : 'Tambah'} {Math.abs(dJam).toFixed(0)} jam</b>di jalan per bulan</div>
-          <div><b style={{ color: dTot <= 0 ? 'var(--green)' : 'var(--red)' }}>{dTot <= 0 ? '−' : '+'}{rp(Math.abs(dTot))}</b>hunian + transport vs sekarang</div>
-        </div>
-        <p className="note rinci">Rincian: {rek.milik ? 'cicilan' : 'sewa'} {rp(hk.pokok)} + IPL {rp(hk.ipl)}{hk.lama ? ` + cicilan rumah lama ${rp(hk.lama)}${p.sewaLama ? ' (sudah dikurangi sewa rumah lama)' : ''}` : ''}. {pct > A.rasio ? `Melebihi batas sehat ${A.rasio}% penghasilan.` : `Di bawah batas sehat ${A.rasio}% penghasilan.`}</p>
-      </div> : <div className="plan no"><h3>Belum ada skema yang memenuhi syarat</h3><p>{p.inc > A.batasProgram ? `Penghasilan Anda di atas batas program Rp ${A.batasProgram} jt. HUNIKITA diprioritaskan bagi pekerja berpenghasilan menengah.` : 'Lihat syarat tiap skema di bawah.'}</p></div>}
-    </>, x4contoh = contoh.length > 0 && <div className="kv contoh4">
-      <label className="lab" htmlFor="ctoh">Lokasi contoh <small className="mut">({contoh.length} di Kec. {a.nama})</small></label>
-      <div className="cpick">
-        <button className="btn ghost sm" onClick={() => geserContoh(-1)} aria-label="Contoh sebelumnya">‹</button>
-        <select id="ctoh" value={p.pick || ''} onChange={(e) => up({ pick: e.target.value || null })}>
-          <option value="">Tanpa contoh (info area)</option>
-          {[['Gedung alih fungsi', false], ['Lahan kosong (bangun baru)', true]].map(([gl, lh]) => { const xs = contoh.filter((g) => isLahan(g.c) === lh); return xs.length > 0 && <optgroup key={gl} label={gl}>
-            {xs.map((g) => <option key={g.c.id} value={g.c.id}>{g.c.nama} · ±{Math.round(g.t)} mnt · {isLahan(g.c) ? fmtM2(g.c.luas) : g.c.kep === 'pemerintah' ? 'aset pemerintah' : 'swasta'}</option>)}</optgroup>; })}
-        </select>
-        <button className="btn ghost sm" onClick={() => geserContoh(1)} aria-label="Contoh berikutnya">›</button>
+    const dJam = ((now.menit - trip.menit) * 2 * A.hariKerja) / 60;
+    const dok = ['KTP & Kartu Keluarga', 'NPWP', 'Slip gaji 3 bulan terakhir', 'Surat keterangan kerja dari perusahaan', 'Surat pernyataan belum memiliki rumah', ...(p.bpjs === 'ya' ? ['Kartu peserta BPJS Ketenagakerjaan'] : []), 'Rekening koran 3 bulan'];
+    const simBox = <div className="simbox">
+      <div className="row between"><span className={'tag ' + (kl.tier === 1 ? 'ok' : kl.tier === 2 ? 'mid' : 'no')}>{tierTag}</span><span className="mut sm">{c.berjalan ? 'Preseden' : 'Simulasi'}</span></div>
+      <h3>{nm(sel)}</h3>
+      <p className="sub">{jenisLok(c)} · {sel.jalanMnt} mnt jalan kaki ke St. {stBase(sel.st[0])} · ±{Math.round(trip.menit)} mnt ke kantor{sel.tr[1] ? ` · pasangan ±${Math.round(sel.tr[1].menit)}` : ''}</p>
+      <div className="kv"><span className="lab">Tipe unit</span><div className="seg sm">{[21, 36, 45].map((v) => <button key={v} aria-pressed={tipe === v} onClick={() => up({ tipe: v })}>{v} m²</button>)}</div></div>
+      {kl.tier === 2 && <div className="kv"><span className="lab">KPR</span><div className="seg sm">{opsi.map((o) => <button key={o.k} aria-pressed={kpr.k === o.k} disabled={!o.ok} onClick={() => up({ kpr: o.k, tenor: null })} title={o.ok ? o.n : 'Khusus peserta BPJS Ketenagakerjaan'}>{o.k === 'mlt' ? 'MLT BPJS TK' : 'Komersial'}</button>)}</div></div>}
+      <dl className="simf">
+        <div><dt>Harga unit ({tipe} m²)</dt><dd>{rpPenuh(sim.harga)}</dd></div>
+        <div><dt>Uang muka</dt><dd>{kl.dpBantu ? <>Rp0 · {kl.dpBantu}</> : <>{rpPenuh(sim.dp)} ({kpr.dp}%)</>}</dd></div>
+        <div><dt>Bunga</dt><dd>{kpr.k === 'flpp' ? `${kpr.bunga}% tetap sampai lunas` : kpr.ket}</dd></div>
+      </dl>
+      <div className="f tenor"><div className="row between"><label className="lab" htmlFor="tnr">Tenor</label><b>{sim.tenor} tahun</b></div><input id="tnr" type="range" min="5" max={kpr.tenorMaks} step="1" value={sim.tenor} onChange={(e) => up({ tenor: +e.target.value })} /></div>
+      <div className={'cicil' + (pct > A.rasio ? ' over' : '')}>
+        <small>Cicilan per bulan{sim.setelah ? ` (${A.thFix} tahun pertama)` : ''}</small>
+        <b>{rp(sim.cicilan)}</b>
+        <div className="bar"><span style={{ width: Math.min(100, pct / 0.5) + '%' }} /><i style={{ left: A.rasio / 0.5 + '%' }} /></div>
+        <p><strong>{pct.toFixed(0)}% dari penghasilan</strong> · garis merah: batas aman {A.rasio}%</p>
+        {sim.setelah && <p className="warn">Setelah tahun ke-{A.thFix}: ±{rp(sim.setelah)}/bln bila bunga mengambang {A.bungaFloat}%.</p>}
+        <p className="mut">+ IPL {rp(sim.ipl)} → total {rp(sim.total)}/bln</p>
       </div>
-    </div>, x4tipe = <>
-      <div className="kv"><span className="lab">Tipe unit</span><div className="seg sm">{[21, 36, 45].map((v) => <button key={v} aria-pressed={tipe === v} onClick={() => up({ tipe: v })}>Tipe {v}</button>)}</div></div>
-    </>, x4skm = <>
-      <div className="f">
-        <div className="skm">{sk.map((s) => <button key={s.k} aria-pressed={rek?.k === s.k} disabled={!s.ok} onClick={() => up({ skema: s.k })}>
-          <b>{s.k}. {s.n}</b><strong>{rp(s.biaya + s.ipl)}</strong><small className="mut">{(((s.biaya + s.ipl) / inc) * 100).toFixed(0)}% penghasilan</small><span className={'tag ' + (s.ok ? 'ok' : 'no')}>{s.ok ? 'Memenuhi' : 'Tidak memenuhi'}</span></button>)}</div>
-        {(rek || sk[0]) && <><p className="note">{(rek || sk[0]).desc}</p>
-          <ul className="cek">{sk.flatMap((s) => (s.k === (rek || sk[0]).k ? s.cek : [])).map(([ok, t], i) => <li key={i} className={ok ? 'y' : 'n'}>{t}</li>)}</ul></>}
-      </div>
-    </>, x4cmp = <>
-      {isMob && rek && <p className="note">Rincian: {rek.milik ? 'cicilan' : 'sewa'} {rp(hk.pokok)} + IPL {rp(hk.ipl)}{hk.lama ? ` + cicilan rumah lama ${rp(hk.lama)}${p.sewaLama ? ' (sudah dikurangi sewa rumah lama)' : ''}` : ''}. {pct > A.rasio ? `Melebihi batas sehat ${A.rasio}% penghasilan.` : `Di bawah batas sehat ${A.rasio}% penghasilan.`}</p>}
-      <div>
-        {pg && <div className="f" style={{ margin: '8px 0' }}><label className="lab" htmlFor="pg" style={{ fontSize: 13 }}>Pembanding rumah subsidi pinggiran</label><select id="pg" value={pg.id} onChange={(e) => up({ ping: e.target.value })}>{pgOpt.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select></div>}
-        <div className="scroll"><table className="cmp"><thead><tr><th></th>{col.map((x) => <th key={x.h} className={x.hk ? 'hk' : ''}>{x.h}</th>)}</tr></thead><tbody>
-          <tr><td>Hunian/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.biaya)}</td>)}</tr>
-          <tr><td>Transport/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.ong)}</td>)}</tr>
-          <tr className="tot"><td>Total/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.biaya + x.ong)}</td>)}</tr>
-          <tr><td>% penghasilan</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{(((x.biaya + x.ong) / inc) * 100).toFixed(0)}%</td>)}</tr>
-          <tr><td>Ke kantor</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>±{Math.round(x.menit)} mnt</td>)}</tr>
-          <tr><td>Di jalan/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{jam(x.menit)} jam</td>)}</tr>
-          <tr><td>Status</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{x.stat}</td>)}</tr>
-          <tr><td>Memenuhi syarat</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{x.ok}</td>)}</tr>
-        </tbody></table></div>
-      </div>
-    </>, x4ged = <>
-      {sel ? <div><h4>{sel.c.nama}</h4>
-        {isLahan(sel.c) ? <>
-          <p className="note">Lahan {fmtM2(sel.c.luas)} · kepemilikan: {sel.c.kep}. Dibangun baru sebagai rusun: ±{sel.c.unit.toLocaleString('id-ID')} unit{sel.c.unitTetap ? ' (angka rencana dari sumber)' : ` (asumsi KLB ${Number(A.klbLahan).toLocaleString('id-ID')}, efisiensi ${A.efLahan}%, ${A.luasUnitLahan} m²/unit)`}.{sel.c.perkiraan ? ' Titik di peta perkiraan, bukan batas persil.' : ''} {sel.c.catatanData || ''} {sel.c.catatan}</p>
-          <p className="note">{sel.c.kurasi ? 'Dipilih tim dari pemberitaan resmi/media arus utama.' : 'Ditandai sebagai lahan belum terbangun (greenfield) oleh kontributor OpenStreetMap — ilustratif, belum diverifikasi; kepemilikan perlu dicek di BPN/ATR.'} Jalur pemerintah: tanah negara/daerah lewat KSP, BGS/BSG atau KPBU; tanah swasta lewat pengadaan atau Bank Tanah; tanah telantar lewat penertiban (PP 20/2021).{' '}
-            {(sel.c.sumber || []).map(([l, u], i) => <span key={u}>{i ? ' · ' : 'Sumber: '}<a href={u} target="_blank" rel="noopener noreferrer">{l}</a></span>)}</p>
-        </> : <p className="note">{sel.c.kep === 'pemerintah' ? 'Aset pemerintah — dimanfaatkan atau dialihfungsikan tanpa biaya lahan.' : 'Gedung swasta — disewa jangka panjang/dibeli pemerintah, atau lewat KPBU.'} {sel.c.lantai ? sel.c.lantai + ' lantai' : sel.c.kompleks ? 'Kompleks' : '±4 lantai (perkiraan)'} · ±{sel.c.unit} unit. {sel.c.catatan}</p>}
-        <div className="plans">{!isLahan(sel.c) && <FloorPlan t={tipe} />}<UnitPlan t={tipe} /></div>
-        <div className="facts">{sel.c.st.map((s) => <div key={s[0]}><b>{s[2]} m</b>{s[0]} ({s[1]})</div>)}<div><b>{sel.c.halte500}</b>halte ≤500 m</div>
-          {JEN.map((j, i) => <div key={j}><b>{sel.c.sk[i]}</b>{j} ≤1 km</div>)}{['Rumah sakit', 'Puskesmas'].map((j, i) => <div key={j}><b>{sel.c.fk[i]}</b>{j} ≤2 km</div>)}</div>
-      </div> : <div>
-        <div className="facts"><div><b>{a.st.length || '—'}</b>{a.st.length ? 'stasiun di area' : `stasiun terdekat ${(a.stD / 1000).toFixed(1)} km`}</div><div><b>±{ar.unit.toLocaleString('id-ID')}</b>potensi unit dari {nGed} gedung{nLhn ? ` & ${nLhn} lahan` : ''}</div><div><b>{a.sk[0]}</b>PAUD/TK</div><div><b>{a.sk[1]}</b>SD</div><div><b>{a.fk[0]}</b>rumah sakit</div><div><b>{a.fk[1]}</b>puskesmas</div></div>
-        {gedung.length > 0 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => go(3)}>Lihat contoh gedung & lahan di area ini</button>}
-      </div>}
-    </>, x4aks = <>
-      <div>
-        <ol className="tl">
-          <li><b>Daftar minat</b>lewat HUNIKITA: pilih area, tipe, dan skema.</li>
-          <li><b>Verifikasi</b>penghasilan, tempat kerja, dan status kepemilikan rumah{rek?.k === 'C' ? ' (cek data FLPP/BP Tapera)' : ''}.</li>
-          <li><b>Seleksi unit</b>prioritas jarak ke kantor dan keluarga dengan anak.</li>
-          <li><b>{rek?.milik ? 'Akad KPR / perjanjian sewa-beli' : 'Perjanjian sewa'}</b>dengan operator (BUMN/BUMD perumahan).</li>
-          <li><b>Serah terima</b>unit setelah {sel && isLahan(sel.c) ? 'pembangunan rusun baru' : 'renovasi alih fungsi'} selesai.</li>
-        </ol>
-        <span className="lab" style={{ marginTop: 10 }}>Dokumen yang perlu disiapkan</span>
-        <ul className="dok">{dok.map((d) => <li key={d}>{d}</li>)}</ul>
-      </div>
-    </>, x4ok = <>
-      {aju.s === 'ok' && <div className="okmsg">Minat tercatat dengan nomor <b>{aju.ref}</b> (simulasi).{' '}
-        {fb.s === 'ok' ? <button className="lnk" onClick={reset}>Mulai simulasi baru</button> : <button className="lnk" onClick={() => setAjuOpen(true)}>Lengkapi masukan</button>}</div>}
+      {!kl.ok && <p className="errmsg">Profil Anda belum memenuhi syarat ({kl.syarat.filter((x) => !x[0]).map((x) => x[1]).join('; ')}). Angka di atas hanya gambaran.</p>}
+    </div>;
+    const pastiBox = <div className="pasti">
+      <h4>Cicilan pasti vs mengambang</h4>
+      <GrafikCicilan tetap={kpr.k === 'flpp' ? sim.cicilan : ann0(A, sim)} awal={flt.awal} naik={flt.naik} naikMaks={flt.naikMaks} thFix={A.thFix} n={sim.tenor} />
+      <ul className="leg"><li className="t"><b>{kpr.k === 'flpp' ? 'HUNIKITA (FLPP, tetap)' : 'FLPP bila memenuhi'}</b> {rp(kpr.k === 'flpp' ? sim.cicilan : ann0(A, sim))} sampai lunas</li>
+        <li className="f"><b>KPR biasa</b> {rp(flt.awal)} selama {A.thFix} tahun, lalu ±{rp(flt.naik)}–{rp(flt.naikMaks)} bila bunga mengambang {A.bungaFloat.toLocaleString('id-ID')}–{A.bungaFloatMaks.toLocaleString('id-ID')}%</li></ul>
+      <p className="note">Pokok {rp(sim.pokok)}, tenor {sim.tenor} tahun. Bunga mengambang mengikuti kisaran bank besar (Nov 2026).</p>
+    </div>;
+    const x4cmp = <>
+      <div className="kpi"><div><b style={{ color: dJam >= 0 ? 'var(--green)' : 'var(--red)' }}>{dJam >= 0 ? 'Hemat' : 'Tambah'} {Math.abs(dJam).toFixed(0)} jam</b>di jalan per bulan</div><div><b>{rp(sim.total + hkOng - (now.biaya + now.ongkosBln))}</b>selisih hunian + transport vs sekarang</div></div>
+      {pg && <div className="f" style={{ margin: '8px 0' }}><label className="lab" htmlFor="pg">Pembanding rumah subsidi pinggiran</label><select id="pg" value={pg.id} onChange={(e) => up({ ping: e.target.value })}>{pgOpt.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select></div>}
+      <div className="scroll"><table className="cmp"><thead><tr><th></th>{col.map((x) => <th key={x.h} className={x.hk ? 'hk' : ''}>{x.h}</th>)}</tr></thead><tbody>
+        <tr><td>Hunian/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.biaya)}</td>)}</tr>
+        <tr><td>Transport/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.ong)}</td>)}</tr>
+        <tr className="tot"><td>Total/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{rp(x.biaya + x.ong)}</td>)}</tr>
+        <tr><td>% penghasilan</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{(((x.biaya + x.ong) / inc) * 100).toFixed(0)}%</td>)}</tr>
+        <tr><td>Ke kantor</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>±{Math.round(x.menit)} mnt</td>)}</tr>
+        <tr><td>Di jalan/bln</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{jam(x.menit)} jam</td>)}</tr>
+        <tr><td>Status</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{x.stat}</td>)}</tr>
+        <tr><td>Memenuhi syarat</td>{col.map((x) => <td key={x.h} className={x.hk ? 'hk' : ''}>{x.ok}</td>)}</tr>
+      </tbody></table></div>
+      <p className="note">HUNIKITA = cicilan + IPL. Pembanding pinggiran: rumah tapak subsidi {rp(A.hargaTapak)}, KPR FLPP {A.bungaTapak}% {A.tenorFlpp} tahun, naik KRL. Sewa/kos sebagai acuan: Rusun Pasar Rumput Rp1,1–2,25 jt/bln.</p>
+    </>;
+    const x4lok = <div><h4>{c.nama}</h4>
+      {c.berjalan && <p className="okmsg">Proyek yang sudah berjalan — ditampilkan sebagai <b>preseden</b> model lahan negara dekat stasiun yang direplikasi HUNIKITA.</p>}
+      {isLahan(c) ? <>
+        <p className="note">Lahan {fmtM2(c.luas)} · kepemilikan: {c.kep}. Dibangun baru sebagai rusun: ±{c.unit.toLocaleString('id-ID')} unit{c.unitTetap ? ' (angka dari sumber)' : ` (asumsi KLB ${Number(A.klbLahan).toLocaleString('id-ID')}, efisiensi ${A.efLahan}%, ${A.luasUnitLahan} m²/unit)`}.{c.perkiraan ? ' Titik di peta perkiraan.' : ''} {c.catatanData || ''} {c.catatan}</p>
+        <p className="note">{c.kurasi ? 'Dipilih tim dari pemberitaan resmi/media arus utama.' : 'Ditandai sebagai lahan belum terbangun (greenfield) oleh kontributor OpenStreetMap — ilustratif, belum diverifikasi; kepemilikan perlu dicek di BPN/ATR.'} Jalur pemerintah: lahan negara/BUMN disewakan jangka panjang (KSP, BGS/BSG) atau KPBU; tanah telantar lewat penertiban (PP 20/2021).{' '}
+          {(c.sumber || []).map(([l, u], i) => <span key={u}>{i ? ' · ' : 'Sumber: '}<a href={u} target="_blank" rel="noopener noreferrer">{l}</a></span>)}</p>
+      </> : <p className="note">{c.kep === 'pemerintah' ? 'Aset pemerintah — dimanfaatkan atau dialihfungsikan tanpa biaya lahan (PP 27/2014 jo. PP 28/2020).' : 'Gedung swasta — disewa jangka panjang/dibeli pemerintah, atau lewat KPBU.'} {c.lantai ? c.lantai + ' lantai' : c.kompleks ? 'Kompleks' : '±4 lantai (perkiraan)'} · ±{c.unit} unit. Okupansi per gedung tidak tersedia terbuka — ilustratif. {c.catatan}</p>}
+      <div className="plans">{!isLahan(c) && <FloorPlan t={tipe} />}<UnitPlan t={tipe} /></div>
+      <div className="facts">{c.st.map((s) => <div key={s[0]}><b>{s[2]} m</b>{s[0]} ({s[1]})</div>)}<div><b>{c.halte500}</b>halte ≤500 m</div>
+        {JEN.map((j, i) => <div key={j}><b>{c.sk[i]}</b>{j} ≤1 km</div>)}{['Rumah sakit', 'Puskesmas'].map((j, i) => <div key={j}><b>{c.fk[i]}</b>{j} ≤2 km</div>)}</div>
+    </div>;
+    const x4syarat = <>
+      <ul className="cek">{kl.syarat.map(([ok, t], i) => <li key={i} className={ok ? 'y' : 'n'}>{t}</li>)}<li className={kl.dpBantu ? 'y' : 'n'}>{kl.dpBantu ? `Uang muka Rp0 dibantu ${kl.dpBantu}` : 'Uang muka tidak dibantu'}</li></ul>
+      <span className="lab" style={{ marginTop: 10 }}>Dokumen yang perlu disiapkan</span>
+      <ul className="dok">{dok.map((d) => <li key={d}>{d}</li>)}</ul>
+    </>;
+    const x4kunci = <>
+      <p>Supaya unit tetap terjangkau bagi pekerja — bukan dibeli untuk investasi — setiap pembeli menyetujui tiga ketentuan:</p>
+      <ul className="cek">{KETENTUAN.map(([k, t, d]) => <li key={k} className="y"><b>{t}.</b> {d}</li>)}</ul>
+      <p className="note">Pelajaran dari apartemen bersubsidi yang banyak disewakan harian sehingga kurang nyaman bagi keluarga (mis. larangan sewa harian di Kalibata City, Pergub DKI 133/2019).</p>
     </>;
     const SEC4 = {
-      skema: ['Skema & syarat', rek ? `${rek.k} · ${rek.n} — bandingkan A, B, C` : 'Lihat syarat tiap skema', x4skm],
       cmp: ['Bandingkan biaya', 'Sekarang vs HUNIKITA vs rumah subsidi pinggiran', x4cmp],
-      area: [sel ? (isLahan(sel.c) ? 'Lahan contoh' : 'Gedung contoh') : 'Tentang area', (sel ? sel.c.nama : `Kec. ${a.nama}`) + ' · fasilitas sekitar', x4ged],
-      akses: ['Cara mengakses program', `5 tahap · ${dok.length} dokumen`, x4aks],
+      lok: [c.berjalan ? 'Preseden' : isLahan(c) ? 'Lahan & fasilitas' : 'Gedung & fasilitas', c.nama, x4lok],
+      syarat: ['Syarat & dokumen', `${kl.ok ? 'Memenuhi' : 'Belum memenuhi'} · ${dok.length} dokumen`, x4syarat],
+      kunci: ['Kunci keterjangkauan', 'Wajib dihuni, tanpa sewa harian, jual kembali berformula', x4kunci],
     };
-    body = <>
-      {!isMob && <Head t="Solusi hunian Anda" info="Langkah 4 · Solusi">{info4}</Head>}
-      {x4plan}{x4contoh}{x4tipe}
-      <nav className="menu4" aria-label="Detail solusi">{Object.entries(SEC4).map(([k, [t, d]]) => <button key={k} onClick={() => setSec4(k)}><span><b>{t}</b><small>{d}</small></span><i aria-hidden="true">›</i></button>)}</nav>
-      {x4ok}
-    </>;
-    ajuBtn = aju.s === 'ok' ? (fb.s === 'ok' ? <button className="btn ok" onClick={() => setAjuOpen(true)}>✓ Selesai · {aju.ref}</button> : <button className="btn" onClick={() => setAjuOpen(true)}>Lengkapi masukan →</button>)
-      : <button className="btn" onClick={() => setAjuOpen(true)} disabled={!rek}>Ajukan minat (simulasi)</button>;
-    // HP: ringkasan → jelajahi lokasi di peta → ajukan minat
-    foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke area">←</button>
-      {isMob && aju.s !== 'ok' ? <button className="btn" onClick={() => setView4('peta')}>Jelajahi lokasi di peta →</button> : ajuBtn}</>;
-    if (sec4 && SEC4[sec4]) popup2 = <Modal title={SEC4[sec4][0]} onClose={() => setSec4(null)}>{SEC4[sec4][2]}</Modal>;
-    const hkx = rek ? biayaHunikita(p, rek) : null;
-    popup = ajuOpen && rek && <Modal title={aju.s === 'ok' ? 'Pengajuan tercatat' : 'Ajukan minat (simulasi)'} onClose={() => setAjuOpen(false)}>
-      {aju.s !== 'ok' ? <>
-        <dl className="sum">
-          <div><dt>Skema</dt><dd>{rek.k} · {rek.n}</dd></div>
-          <div><dt>Area</dt><dd>Kec. {a.nama}, Jakarta {a.kota}</dd></div>
-          <div><dt>Unit</dt><dd>Tipe {tipe}{sel ? ` · ${sel.c.nama}` : ''}</dd></div>
-          <div><dt>Biaya</dt><dd>{rp(hkx.total)}/bln</dd></div>
-        </dl>
+    if (step === 4) {
+      body = <>
+        {!isMob && <Head t="Simulasi cicilan" info="Langkah 3 · Simulasi cicilan">{info4}</Head>}
+        <div className="cpick"><button className="btn ghost sm" onClick={() => geser(-1)} aria-label="Lokasi sebelumnya">‹</button><select aria-label="Lokasi" value={p.pick} onChange={(e) => up({ pick: e.target.value })}>{(lok.includes(sel) ? lok : [sel, ...lok]).map((r) => <option key={r.c.id} value={r.c.id}>{nm(r)} · ±{Math.round(r.t)} mnt</option>)}</select><button className="btn ghost sm" onClick={() => geser(1)} aria-label="Lokasi berikutnya">›</button></div>
+        {simBox}
+        {pastiBox}
+        {isMob && <button className="btn ghost sm wide" onClick={() => setView4('peta')}>Lihat lokasi & fasilitas di peta</button>}
+        <nav className="menu4" aria-label="Detail">{Object.entries(SEC4).map(([k, [t, d]]) => <button key={k} onClick={() => setSec4(k)}><span><b>{t}</b><small>{d}</small></span><i aria-hidden="true">›</i></button>)}</nav>
+      </>;
+      foot = <><button className="btn ghost" onClick={() => go(3)} aria-label="Kembali ke lokasi">←</button><button className="btn" onClick={() => go(5)}>Lanjut: daftar minat →</button></>;
+    } else {
+      body = <>
+        <Head t="Daftar minat (pra-pemesanan)" noInfo={isMob} info="Langkah 4 · Daftar minat"><ul><li>Daftar minat adalah <b>pra-pemesanan</b>: permintaan dikumpulkan per lokasi sebelum dibangun. Target percontohan: 400 pra-pemesanan terverifikasi untuk satu tower.</li><li>Verifikasi status kerja dan penghasilan dilakukan lewat <b>perusahaan mitra</b>; cicilan bisa dipotong dari gaji.</li><li>Simulasi: tidak ada pendaftaran sungguhan.</li></ul></Head>
+        <div className="dcard">
+          <div className="lokmini"><span className="tag mid">{tierTag}</span><b>{nm(sel)}</b><small>{c.nama} · {jenisLok(c)}</small></div>
+          <dl className="simf"><div><dt>Unit</dt><dd>{tipe} m² · {rpPenuh(sim.harga)}</dd></div><div><dt>Cicilan</dt><dd>{rp(sim.cicilan)}/bln · {sim.tenor} th · {kpr.k === 'flpp' ? `${kpr.bunga}% tetap` : kpr.n}</dd></div><div><dt>Uang muka</dt><dd>{kl.dpBantu ? 'Rp0 · ' + kl.dpBantu : rpPenuh(sim.dp)}</dd></div></dl>
+        </div>
+        <fieldset className="q ket"><legend><span>Ketentuan keterjangkauan *</span></legend>
+          {KETENTUAN.map(([k, t, d]) => <label key={k} className="check"><input type="checkbox" checked={reg[k]} onChange={(e) => setReg({ ...reg, [k]: e.target.checked })} disabled={aju.s === 'ok'} /><span><b>{t}</b><small>{d}</small></span></label>)}
+        </fieldset>
+        <div className="f"><label className="lab" htmlFor="per">Verifikasi melalui perusahaan — nama perusahaan tempat Anda bekerja *</label>
+          <input id="per" type="text" maxLength={120} autoComplete="organization" placeholder="contoh: PT Maju Bersama" value={reg.perusahaan} onChange={(e) => setReg({ ...reg, perusahaan: e.target.value })} disabled={aju.s === 'ok'} />
+          <span className="note">Simulasi: HUNIKITA memverifikasi status kerja & penghasilan lewat perusahaan mitra.</span></div>
+        <details className="qmore"><summary>Dokumen yang disiapkan <span className="mut">({dok.length})</span></summary><ul className="dok">{dok.map((d) => <li key={d}>{d}</li>)}</ul></details>
         <div className="f"><label className="lab" htmlFor="em">Email <span className="mut">(opsional, agar bisa dihubungi)</span></label>
-          <input id="em" type="email" inputMode="email" autoComplete="email" placeholder="nama@contoh.com" maxLength={120} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} aria-invalid={!emailOk} />
+          <input id="em" type="email" inputMode="email" autoComplete="email" placeholder="nama@contoh.com" maxLength={120} value={reg.email} onChange={(e) => setReg({ ...reg, email: e.target.value })} aria-invalid={!emailOk} disabled={aju.s === 'ok'} />
           <span className="note">Dengan mengisi email, Anda setuju dihubungi tim HUNIKITA untuk penelitian ini. Tidak dibagikan ke pihak lain.</span></div>
         {aju.s === 'err' && <p className="errmsg">{aju.msg}</p>}
-        <button className="btn wide" onClick={ajukan} disabled={aju.s === 'busy'}>{aju.s === 'busy' ? 'Mengirim…' : 'Kirim pengajuan'}</button>
-        <p className="note" style={{ textAlign: 'center' }}>Simulasi: tidak ada pendaftaran sungguhan.</p>
-      </> : <>
-        <div className="okmsg">Nomor pengajuan <b>{aju.ref}</b> (simulasi). {f.email.trim() && emailOk ? `Kami akan menghubungi ${f.email.trim()}.` : ''} {aju.msg}</div>
-        {fb.s === 'ok' ? <>
-          <div className="okmsg">{fb.msg}</div>
-          <button className="btn wide" onClick={reset}>Mulai simulasi baru</button>
-          <button className="btn ghost wide" onClick={() => setAjuOpen(false)}>Tutup</button>
-        </> : <div className="fbk">
-          <h4>Bantu kami menguji ide ini <span className="mut">· ±1 menit</span></h4>
-          <p className="note qprog">{jawab} dari 6 pertanyaan wajib terjawab</p>
-          <Tanya n={1} done={!!f.minat} t="Seberapa mau Anda tinggal di gedung kantor yang dialihfungsikan menjadi hunian?">
-            <div className="likert">{LIKERT.map((l, i) => <button key={i} type="button" aria-pressed={f.minat === i + 1} onClick={() => setF({ ...f, minat: i + 1 })}><b>{i + 1}</b><small>{l}</small></button>)}</div></Tanya>
-          <Tanya n={2} done={!!f.pasokan} t="Bila harus memilih, Anda lebih suka tinggal di mana?">
-            <Pilih items={PASOKAN} value={f.pasokan} onPick={(v) => setF({ ...f, pasokan: v })} /></Tanya>
-          <Tanya n={3} done={!!f.prioritas} t="Mana yang paling penting bagi Anda?">
-            <Pilih items={PRIO.map((k) => [k, k])} value={f.prioritas} onPick={(v) => setF({ ...f, prioritas: v })} /></Tanya>
-          <Tanya n={4} done={!!f.maks} t="Berapa biaya hunian per bulan yang sanggup Anda bayar?" hint={`Cicilan/sewa + IPL. Sebagai acuan: rencana HUNIKITA Anda ±${rp(biayaHunikita(p, rek).total)}, ${p.hunian === 'keluarga' ? 'kontribusi' : 'biaya'} sekarang ${rp(p.sewa * 1e6)}.`}>
-            <Pilih items={BIAYA} value={f.maks} onPick={(v) => setF({ ...f, maks: v })} /></Tanya>
-          <Tanya n={5} done={!!f.khawatir.length && (!f.khawatir.includes('Lainnya') || !!f.khLain.trim())} t="Apa kekhawatiran terbesar Anda?" hint="Boleh pilih lebih dari satu.">
-            <Pilih multi items={KH.map((k) => [k, k])} value={f.khawatir} onPick={(k) => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })} />
-            {f.khawatir.includes('Lainnya') && <input type="text" aria-label="Kekhawatiran lainnya" placeholder="Tulis kekhawatiran Anda" maxLength={200} value={f.khLain} onChange={(e) => setF({ ...f, khLain: e.target.value })} style={{ marginTop: 8 }} />}</Tanya>
-          <Tanya n={6} done={!!f.skema} t="Skema mana yang paling Anda pilih?" hint={rek ? `Rekomendasi untuk Anda: ${rek.k} · ${rek.n}.` : ''}>
-            <Pilih items={[['A', 'A · Sewa terjangkau'], ['B', 'B · Sewa-beli'], ['C', 'C · Milik bersubsidi'], ['-', 'Belum ada yang cocok']]} value={f.skema} onPick={(v) => setF({ ...f, skema: v })} /></Tanya>
-          <details className="qmore"><summary>Komentar & inisial <span className="mut">(opsional)</span></summary>
-            <div className="f"><label className="lab" htmlFor="kom">Komentar atau saran</label><textarea id="kom" maxLength={1000} value={f.kom} onChange={(e) => setF({ ...f, kom: e.target.value })} /></div>
-            <div className="f"><label className="lab" htmlFor="nm">Inisial</label><input id="nm" type="text" maxLength={20} autoComplete="off" value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} /></div></details>
-          <div className="hp" aria-hidden="true"><input tabIndex={-1} value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} /></div>
-          {fb.s === 'err' && <p className="errmsg">{fb.msg}</p>}
-          <div className="row mfoot"><button className="btn" onClick={kirimMasukan} disabled={fb.s === 'busy'}>{fb.s === 'busy' ? 'Mengirim…' : 'Kirim masukan'}</button></div>
-        </div>}
-      </>}
+        {aju.s === 'ok' && <div className="done4"><span aria-hidden="true">✓</span><b>Minat tercatat · {aju.ref}</b><small>Data minat per lokasi dipakai untuk perencanaan pembangunan (simulasi). {aju.msg}</small>
+          {fb.s === 'ok' ? <button className="btn wide" onClick={reset}>Mulai simulasi baru</button> : <button className="btn wide" onClick={() => setFbOpen(true)}>Isi masukan singkat →</button>}</div>}
+        {!kl.ok && <p className="errmsg">Profil Anda belum memenuhi syarat program, jadi daftar minat tidak bisa dikirim.</p>}
+      </>;
+      foot = <><button className="btn ghost" onClick={() => go(4)} aria-label="Kembali ke simulasi">←</button>{aju.s === 'ok' ? <button className={'btn' + (fb.s === 'ok' ? ' ok' : '')} onClick={() => (fb.s === 'ok' ? reset() : setFbOpen(true))}>{fb.s === 'ok' ? '✓ Selesai · mulai baru' : 'Isi masukan →'}</button> : <button className="btn" onClick={daftar} disabled={aju.s === 'busy' || !kl.ok}>{aju.s === 'busy' ? 'Mengirim…' : 'Daftar minat (simulasi)'}</button>}</>;
+    }
+    if (sec4 && SEC4[sec4]) popup2 = <Modal title={SEC4[sec4][0]} onClose={() => setSec4(null)}>{SEC4[sec4][2]}</Modal>;
+    popup = fbOpen && <Modal title={fb.s === 'ok' ? 'Terima kasih' : 'Bantu kami menguji ide ini'} onClose={() => setFbOpen(false)}>
+      {fb.s === 'ok' ? <>
+        <div className="okmsg">{fb.msg}</div>
+        <button className="btn wide" onClick={reset}>Mulai simulasi baru</button>
+        <button className="btn ghost wide" onClick={() => setFbOpen(false)}>Tutup</button>
+      </> : <div className="fbk">
+        <p className="note qprog">±1 menit · {jawab} dari 7 pertanyaan wajib terjawab</p>
+        <Tanya n={1} done={!!f.minat} t="Seberapa mau Anda tinggal di hunian HUNIKITA seperti lokasi ini?">
+          <div className="likert">{LIKERT.map((l, i) => <button key={i} type="button" aria-pressed={f.minat === i + 1} onClick={() => setF({ ...f, minat: i + 1 })}><b>{i + 1}</b><small>{l}</small></button>)}</div></Tanya>
+        <Tanya n={2} done={!!f.pasokan} t="Bila harus memilih, Anda lebih suka tinggal di mana?">
+          <Pilih items={PASOKAN} value={f.pasokan} onPick={(v) => setF({ ...f, pasokan: v })} /></Tanya>
+        <Tanya n={3} done={!!f.paham} t="Menurut Anda, apa beda cicilan tetap dan cicilan mengambang?">
+          <Pilih items={PAHAM} value={f.paham} onPick={(v) => setF({ ...f, paham: v })} /></Tanya>
+        <Tanya n={4} done={!!f.prioritas} t="Mana yang paling penting bagi Anda?">
+          <Pilih items={PRIO.map((k) => [k, k])} value={f.prioritas} onPick={(v) => setF({ ...f, prioritas: v })} /></Tanya>
+        <Tanya n={5} done={!!f.maks} t="Berapa cicilan hunian per bulan yang sanggup Anda bayar?" hint={`Sebagai acuan: simulasi Anda ±${rp(sim.cicilan)}, ${p.hunian === 'keluarga' ? 'kontribusi' : 'biaya'} sekarang ${rp((p.sewa || 0) * 1e6)}.`}>
+          <Pilih items={BIAYA} value={f.maks} onPick={(v) => setF({ ...f, maks: v })} /></Tanya>
+        <Tanya n={6} done={!!f.pesan} t="Bersediakah Anda pra-pesan unit (tanpa bayar) agar lokasi ini diprioritaskan untuk dibangun?">
+          <Pilih items={PESAN} value={f.pesan} onPick={(v) => setF({ ...f, pesan: v })} /></Tanya>
+        <Tanya n={7} done={!!f.khawatir.length && (!f.khawatir.includes('Lainnya') || !!f.khLain.trim())} t="Apa kekhawatiran terbesar Anda?" hint="Boleh pilih lebih dari satu.">
+          <Pilih multi items={KH.map((k) => [k, k])} value={f.khawatir} onPick={(k) => setF({ ...f, khawatir: f.khawatir.includes(k) ? f.khawatir.filter((x) => x !== k) : [...f.khawatir, k] })} />
+          {f.khawatir.includes('Lainnya') && <input type="text" aria-label="Kekhawatiran lainnya" placeholder="Tulis kekhawatiran Anda" maxLength={200} value={f.khLain} onChange={(e) => setF({ ...f, khLain: e.target.value })} style={{ marginTop: 8 }} />}</Tanya>
+        <details className="qmore"><summary>Komentar & inisial <span className="mut">(opsional)</span></summary>
+          <div className="f"><label className="lab" htmlFor="kom">Komentar atau saran</label><textarea id="kom" maxLength={1000} value={f.kom} onChange={(e) => setF({ ...f, kom: e.target.value })} /></div>
+          <div className="f"><label className="lab" htmlFor="nm">Inisial</label><input id="nm" type="text" maxLength={20} autoComplete="off" value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} /></div></details>
+        <div className="hp" aria-hidden="true"><input tabIndex={-1} value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} /></div>
+        {fb.s === 'err' && <p className="errmsg">{fb.msg}</p>}
+        <div className="row mfoot"><button className="btn" onClick={kirimMasukan} disabled={fb.s === 'busy'}>{fb.s === 'busy' ? 'Mengirim…' : 'Kirim masukan'}</button></div>
+      </div>}
     </Modal>;
   }
 
+  const carList = (() => { const l = lok.slice(0, 15); if (sel && !l.includes(sel)) l.push(sel); return l; })();
   return (
     <div className={'stage m-' + mode + ' s' + step} ref={stageEl}>
       <div ref={mapEl} className="map" aria-label="Peta Jakarta" />
-      {mode === 'map' && <div className="mtop"><button className="btn ghost sm" onClick={() => go(2)} aria-label="Kembali">←</button><span className="grow">Langkah 3 dari 4 · <b>Area</b></span><Info title="Langkah 3 · Area">{info3}</Info></div>}
+      {mode === 'map' && <div className="mtop"><button className="btn ghost sm" onClick={() => go(2)} aria-label="Kembali">←</button><span className="grow">Langkah 2 dari 4 · <b>Lokasi dekat stasiun</b></span><Info title="Langkah 2 · Lokasi dekat stasiun">{info3}</Info></div>}
       {mode === 'map' && <div className="carousel">
-        <div className="cbar"><span className="clab"><b>{cocok.length} area</b><small>durasi maks. ke kantor</small></span>
-          <span className="tstep"><button onClick={() => up({ maxMenit: Math.max(15, p.maxMenit - 5) })} aria-label="Kurangi batas waktu">−</button><b>{p.maxMenit} mnt</b><button onClick={() => up({ maxMenit: Math.min(90, p.maxMenit + 5) })} aria-label="Tambah batas waktu">+</button></span>
+        <div className="cbar"><span className="clab"><b>{lok.length} lokasi</b><small>maks. ke kantor (transum)</small></span>
+          <span className="tstep"><button onClick={() => up({ maxMenit: Math.max(15, p.maxMenit - 5) })} aria-label="Kurangi batas waktu">−</button><b>{p.maxMenit} mnt</b><button onClick={() => up({ maxMenit: Math.min(60, p.maxMenit + 5) })} aria-label="Tambah batas waktu">+</button></span>
           <button className="btn ghost sm" onClick={() => setView3('daftar')}>Daftar</button></div>
         <div className="ctrack" ref={trackEl} onScroll={onTrack}>
-          {(() => { const list = cocok.slice(0, 10); if (ar && !list.includes(ar)) list.push(ar); return list; })().map((r) => { const on = r.a.id === p.area; return (
-            <div key={r.a.id} data-id={r.a.id} className={'ccard' + (on ? ' on' : '')} onClick={() => !on && up({ area: r.a.id, pick: null })}>
-              <div className="hd"><span className="n">{rankOf.get(r.a.id)}</span><span className="grow"><b>{r.a.nama}</b> <small className="mut">Jakarta {r.a.kota}</small></span><span className="sc">{r.skor}<small>skor</small></span></div>
-              <p>±{Math.round(r.tr[0].menit)} mnt ke kantor{r.tr[1] ? ` · pasangan ±${Math.round(r.tr[1].menit)}` : ''} · {r.a.st.length ? `${r.a.st.length} stasiun` : `stasiun ${(r.a.stD / 1000).toFixed(1)} km`}</p>
-              <p className="mut">{on ? (sel ? <>{isLahan(sel.c) ? 'Lahan' : 'Gedung'} contoh: <b>{sel.c.nama}</b></> : gedung.length ? `${jumlahContoh} contoh di peta — ketuk ikonnya` : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`) : `Potensi ±${r.unit.toLocaleString('id-ID')} unit`}</p>
-              <button className="btn sm wide" onClick={(e) => { e.stopPropagation(); up({ area: r.a.id }); go(4); }}>Lihat solusi →</button>
+          {carList.map((r) => { const on = r.c.id === p.pick; return (
+            <div key={r.c.id} data-id={r.c.id} className={'ccard' + (on ? ' on' : '')} onClick={() => !on && up({ pick: r.c.id })}>
+              <div className="hd"><span className={'n' + (isLahan(r.c) ? ' lh' : '')}>{lokAll.indexOf(r) + 1}</span><span className="grow"><b>{nm(r)}</b></span><span className="sc">±{Math.round(r.t)}<small>mnt</small></span></div>
+              <p className="mut">{jenisLok(r.c)}</p>
+              <p><span className="bdg g">{r.jalanMnt} mnt jalan kaki</span> St. {stBase(r.st[0])} · Kec. {r.c.kec}</p>
+              <button className="btn sm wide" onClick={(e) => { e.stopPropagation(); up({ pick: r.c.id }); go(4); }}>Simulasi cicilan →</button>
             </div>); })}
-          {cocok.length === 0 && !ar && <div className="ccard">Belum ada area dalam {p.maxMenit} menit. Ketuk <b>+</b> untuk menaikkan batas waktu tempuh.</div>}
+          {lok.length === 0 && <div className="ccard">Belum ada lokasi dalam {p.maxMenit} menit. Ketuk <b>+</b> untuk menaikkan batas waktu tempuh.</div>}
         </div>
       </div>}
-      {mode === 'explore' && ar && <>
-        <div className="mtop"><button className="btn ghost sm" onClick={() => setView4('ringkas')} aria-label="Kembali ke ringkasan">←</button><span className="grow">Langkah 4 dari 4 · <b>Jelajahi lokasi</b></span>
-          <Info title="Jelajahi lokasi"><ul>
-            <li>Geser dan perbesar peta untuk melihat lingkungan {sel ? (isLahan(sel.c) ? 'lahan' : 'gedung') + ' contoh' : 'area'}. Ketuk ikon untuk melihat nama tempat.</li>
-            <li><b>Pendidikan</b> (cokelat): TK/PAUD, SD, SMP, SMA/SMK. <b>Kesehatan</b> (merah): H = rumah sakit, + = puskesmas, + putih = klinik/dokter. Lingkaran = stasiun, titik abu-abu = halte.</li>
-            <li>{sel ? 'Sekolah ≤1 km dan fasilitas kesehatan ≤2 km dari titik contoh (lingkaran putus-putus = 1 km).' : 'Fasilitas di dalam kecamatan. Pilih gedung/lahan contoh di langkah 3 untuk melihat jaraknya.'} Data OpenStreetMap, bisa belum lengkap.</li>
-            <li>Ikon kompas mengembalikan peta ke arah utara.</li></ul></Info></div>
+      {mode === 'explore' && sel && <>
+        <div className="mtop"><button className="btn ghost sm" onClick={() => setView4('ringkas')} aria-label="Kembali ke simulasi">←</button><span className="grow">Langkah 3 dari 4 · <b>Lokasi & fasilitas</b></span>
+          <Info title="Lokasi & fasilitas"><ul>
+            <li>Geser dan perbesar peta untuk melihat lingkungan lokasi. Ketuk ikon untuk melihat nama tempat.</li>
+            <li><b>Pendidikan</b> (cokelat): TK/PAUD, SD, SMP, SMA/SMK ≤1 km. <b>Kesehatan</b> (merah) ≤2 km: H = rumah sakit, + = puskesmas, + putih = klinik/dokter. Lingkaran putus-putus = {A.jalanMaks} m dari stasiun.</li>
+            <li>Data OpenStreetMap, bisa belum lengkap.</li></ul></Info></div>
         <div className="xcard">
-          <div className="hd">{contoh.length > 0 && <button className="xnav" onClick={() => geserContoh(-1)} aria-label="Contoh sebelumnya">‹</button>}<span className="grow"><b>{sel ? sel.c.nama : 'Kec. ' + ar.a.nama}</b> <small className="mut">{sel ? (isLahan(sel.c) ? 'Lahan contoh' : 'Gedung contoh') + ` ${contoh.indexOf(sel) + 1}/${contoh.length}` : 'Jakarta ' + ar.a.kota + (contoh.length ? ` · ${contoh.length} contoh` : '')}</small></span>{contoh.length > 0 && <button className="xnav" onClick={() => geserContoh(1)} aria-label="Contoh berikutnya">›</button>}</div>
-          {rek && <p>{rek.k} · {rek.n} · <b>{rp(biayaHunikita(p, rek).total)}</b>/bln · ±{Math.round(trip.menit)} mnt ke kantor</p>}
+          <div className="hd"><button className="xnav" onClick={() => geser(-1)} aria-label="Lokasi sebelumnya">‹</button><span className="grow"><b>{nm(sel)}</b> <small className="mut">{jenisLok(sel.c)}</small></span><button className="xnav" onClick={() => geser(1)} aria-label="Lokasi berikutnya">›</button></div>
+          <p>{rp(sim.cicilan)}/bln · {pct.toFixed(0)}% penghasilan · ±{Math.round(sel.t)} mnt ke kantor</p>
           <div className="chips hs xchips">
-            {[['sekolah', `Sekolah ${SK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['kesehatan', `Kesehatan ${FK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['halte', 'Halte TJ'], ['gedung', 'Gedung'], ['lahan', 'Lahan']].map(([k, l]) =>
+            {[['sekolah', `Sekolah ${SK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['kesehatan', `Kesehatan ${FK_KIND.reduce((a, k) => a + (fasN[k] || 0), 0)}`], ['halte', 'Halte TJ'], ['radius', 'Radius stasiun'], ['gedung', 'Gedung'], ['lahan', 'Lahan']].map(([k, l]) =>
               <button key={k} aria-pressed={lay[k]} onClick={() => setLay((x) => ({ ...x, [k]: !x[k] }))}>{l}</button>)}
           </div>
-          <div className="row mfoot"><button className="btn ghost" style={{ flex: 'none' }} onClick={() => setView4('ringkas')}>Ringkasan</button>{ajuBtn}</div>
+          <div className="row mfoot"><button className="btn ghost" style={{ flex: 'none' }} onClick={() => setView4('ringkas')}>Simulasi</button><button className="btn" onClick={() => go(5)}>Daftar minat →</button></div>
         </div></>}
       <button className="north" ref={northEl} onClick={() => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 500 })} aria-label="Arahkan peta ke utara" title="Arah utara">
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 16 12h-8z" fill="#d40000" /><path d="M12 22 8 12h8z" fill="#8b95a5" /></svg></button>
@@ -895,7 +869,7 @@ export default function App() {
         <span className="cdot" /><div className="cpin" dangerouslySetInnerHTML={{ __html: pinSvg(picking === 'kantor' ? '#0e5a88' : '#c48a00', picking === 'kantor' ? 'K' : 'P') }} />
         <button className="gps" onClick={gps} aria-label="Gunakan lokasi saya" title="Lokasi saya"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></button>
         <div className="pcard">
-          {isMob && step === 2 && <div className="dtop in"><span className="grow">Langkah 2 dari 4 · <b>Kantor{picking === 'pasangan' ? ' pasangan' : ''}</b></span><Info title="Langkah 2 · Kantor">{infoKantor}</Info></div>}
+          {isMob && step === 2 && <div className="dtop in"><span className="grow">Langkah 1 dari 4 · <b>Lokasi kantor{picking === 'pasangan' ? ' pasangan' : ''}</b></span><Info title="Lokasi kantor">{infoKantor}</Info></div>}
           <small>Lokasi kantor {picking === 'kantor' ? 'Anda' : 'pasangan'}</small>
           <b>{!pk || pk.busy ? 'Mencari nama tempat…' : pk.n}</b>
           {pk && !pk.busy && pk.a && <span className="pk-a">{pk.a}</span>}
@@ -903,22 +877,19 @@ export default function App() {
           {isMob && step === 2 && picking === 'kantor' && <div className="chips hs" aria-label="Pilihan cepat">{KANTOR_CEPAT.map((k) => <button key={k[0]} onClick={() => flyPick({ n: k[0], lon: k[1], lat: k[2] })}>{k[0]}</button>)}</div>}
           <div className="row mfoot">
             {isMob && step === 2 && <button className="btn ghost" style={{ flex: 'none' }} onClick={() => (picking === 'pasangan' ? startPick('kantor') : go(1, 2))} aria-label={picking === 'pasangan' ? 'Kembali ke kantor Anda' : 'Kembali ke profil'}>←</button>}
-            <button className="btn" disabled={!pk || pk.busy} onClick={confirmPick}>{!(isMob && step === 2) ? 'Pakai lokasi ini' : picking === 'kantor' && p.adaP ? 'Lanjut: kantor pasangan →' : 'Cari area hunian →'}</button></div>
+            <button className="btn" disabled={!pk || pk.busy} onClick={confirmPick}>{!(isMob && step === 2) ? 'Pakai lokasi ini' : picking === 'kantor' && p.adaP ? 'Lanjut: kantor pasangan →' : 'Cari lokasi dekat stasiun →'}</button></div>
         </div>
       </div>}
       <div className={'legend' + (legend ? ' open' : '')}>
         <button className="ltog" onClick={() => setLegend(!legend)} aria-expanded={legend} aria-label="Keterangan peta">
           <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 1 6.5 10 11l9-4.5L10 2Zm-6.6 7.7L1 11l9 4.5 9-4.5-2.4-1.3L10 12.6 3.4 9.7Z" fill="currentColor" /></svg></button>
         <div className="lbody">
-          {[['MRT', 'MRT', MODA_COL.MRT], ['KRL', 'KRL', MODA_COL.KRL], ['LRT', 'LRT', MODA_COL.LRT], ['gedung', 'Gedung contoh', '#121418', 2], ['lahan', 'Lahan kosong (ilustratif)', '#3d9a39', 'lhn'], ...(step === 4 ? [['sekolah', 'Sekolah', '#8a4f12', 3], ['kesehatan', 'Faskes', '#d40000', 3]] : []), ['halte', 'Halte TransJakarta', '#5b6270']].map(([k, l, c, r]) => (
+          {[['MRT', 'MRT', MODA_COL.MRT], ['KRL', 'KRL', MODA_COL.KRL], ['LRT', 'LRT', MODA_COL.LRT], ['radius', `Radius ${A.jalanMaks} m stasiun`, 'rgba(11,122,125,.35)', 99], ['gedung', 'Gedung alih fungsi', '#121418', 2], ['lahan', 'Lahan untuk bangunan baru', '#3d9a39', 'lhn'], ...(step >= 3 && sel ? [['sekolah', 'Sekolah ≤1 km', '#8a4f12', 3], ['kesehatan', 'Faskes ≤2 km', '#d40000', 3]] : []), ['halte', 'Halte TransJakarta', '#5b6270']].map(([k, l, c, r]) => (
             <label key={k}><input type="checkbox" checked={lay[k]} onChange={(e) => setLay((x) => ({ ...x, [k]: e.target.checked }))} /><i style={{ background: c, ...(r === 'lhn' ? { transform: 'rotate(45deg) scale(.8)' } : r ? { borderRadius: r } : {}) }} />{l}</label>))}
-          <span className="lsw"><i style={{ background: '#0b7a7d', opacity: 0.4, borderRadius: 2 }} />Area cocok</span>
         </div>
       </div>
       <section className="panel" aria-label="Langkah">
-        <div className="phead">
-          {Steps}
-        </div>
+        <div className="phead">{Steps}</div>
         <div className="pbody" ref={bodyEl}>{body}</div>
         <div className="pfoot">{foot}</div>
       </section>
@@ -926,3 +897,5 @@ export default function App() {
     </div>
   );
 }
+/** cicilan FLPP (pembanding) untuk pokok & tenor yang sama */
+function ann0(A, sim) { const r = A.bungaFlpp / 1200, n = Math.min(sim.tenor, A.tenorFlpp) * 12; return (sim.pokok * r) / (1 - Math.pow(1 + r, -n)); }

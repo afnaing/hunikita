@@ -6,7 +6,7 @@ dekat tempat kerja, dengan mengalihfungsikan gedung dan lahan yang kurang terman
 ## Arsitektur
 ```
 GitHub ──► Vercel (Next.js)
-            ├─ Halaman: / (peta + alur 4 langkah: Profil → Kantor → Area → Solusi), /kebijakan, /asumsi
+            ├─ Halaman: / (peta + alur 4 langkah: Cek kelayakan → Lokasi dekat stasiun → Simulasi cicilan → Daftar minat), /kebijakan, /asumsi
             ├─ Peta: MapLibre + basemap OpenFreeMap; pencarian: daftar tempat OSM + Photon
             ├─ Data GIS statis: public/data/*.json (hasil pipeline)
             └─ API: POST /api/tanggapan, GET /api/config ──► Google Apps Script ──► Google Sheet

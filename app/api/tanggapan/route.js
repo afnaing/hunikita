@@ -3,10 +3,12 @@
 // URL Apps Script dan token tidak pernah dikirim ke browser.
 const FIELDS = {
   id_klien: 40, waktu: 40, ref: 20, diajukan: 4, inisial: 20, status: 10, anak: 80, penghasilan_jt: 8,
-  hunian_sekarang: 12, biaya_sekarang_jt: 8, sewa_rumah_lama_jt: 8, tempuh_mnt: 6, moda: 10,
-  kantor: 120, kantor_pasangan: 120, maks_menit: 4, area_teratas: 60, area_dipilih: 60, gedung_dilihat: 160,
-  tipe: 4, skema_rekomendasi: 4, skema_memenuhi: 8, biaya_hunikita: 14, persen_penghasilan: 4, menit_hunikita: 6,
-  minat: 2, pilihan_pasokan: 40, skema_pilihan: 4, email: 120, biaya_maks_jt: 8, prioritas: 40, kekhawatiran: 300, komentar: 1000,
+  punya_rumah: 6, bpjs_tk: 6, ktp_dki: 6, hunian_sekarang: 12, biaya_sekarang_jt: 8, tempuh_mnt: 8, moda: 10,
+  kantor: 120, kantor_pasangan: 120, maks_menit: 8, lokasi_cocok: 8, lokasi_dipilih: 80, lokasi_nama: 120,
+  jenis_lokasi: 8, stasiun: 60, jalan_kaki_mnt: 8, menit_hunikita: 8, tier: 8, kpr: 6, tipe: 8, harga_unit_jt: 8,
+  uang_muka: 40, bunga: 8, tenor_th: 8, cicilan: 12, persen_penghasilan: 8, ketentuan_setuju: 4, perusahaan: 120,
+  email: 120, minat: 8, pilihan_pasokan: 40, paham_cicilan: 12, prioritas: 40, biaya_maks_jt: 8, pra_pesan: 10,
+  kekhawatiran: 300, komentar: 1000,
 };
 const hits = new Map();
 

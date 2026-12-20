@@ -105,7 +105,7 @@ for (const c of kurasi) {
   out.push({
     id: c.id, jenis: 'lahan', nama: c.nama, kep: c.kep, kota: k ? k.kota.replace('Jakarta ', '') : '', kec: k?.nama || '', kel: '', lantai: null, kompleks: false,
     tapak: c.luas, luas: c.luas, unit: c.unit ?? Math.round((c.luas * KLB * EF) / LUAS_UNIT / 10) * 10, unitTetap: c.unit != null, terbangun: null,
-    lon: c.lon, lat: c.lat, ...sekitar(c.lon, c.lat), sumber: c.sumber, catatanData: c.catatan, perkiraan: !!c.perkiraan, kurasi: true, tampil: true,
+    lon: c.lon, lat: c.lat, ...sekitar(c.lon, c.lat), sumber: c.sumber, catatanData: c.catatan, perkiraan: !!c.perkiraan, berjalan: !!c.berjalan, kurasi: true, tampil: true,
   });
 }
 

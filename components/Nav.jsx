@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const L = [['/', 'Cari hunian', 'Peta, area, dan rencana hunian Anda'], ['/kebijakan', 'Di balik HUNIKITA', 'Masalah, regulasi, dan alur layanan'], ['/asumsi', 'Asumsi & data', 'Angka yang dipakai dan sumbernya']];
+const L = [['/', 'Cari hunian', 'Cek kelayakan, lokasi, dan simulasi cicilan'], ['/kebijakan', 'Di balik HUNIKITA', 'Masalah, regulasi, dan alur layanan'], ['/asumsi', 'Asumsi & data', 'Angka yang dipakai dan sumbernya']];
 
 export default function Nav() {
   const p = usePathname();
